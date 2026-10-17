@@ -41,6 +41,24 @@ target_compile_definitions(fmcw_acquisition_tests PRIVATE FMCW_TEST_SOURCE_DIR="
 
 add_test(NAME fmcw_acquisition_tests COMMAND fmcw_acquisition_tests)
 
+if(MSVC AND FMCW_WITH_ALAZAR AND EXISTS "${ALAZAR_SDK_LIBRARY}")
+  # Keep the fake ATSApi out of all app/runtime directories. The regression test
+  # preloads this DLL and never initializes the real digitizer SDK.
+  add_library(fmcw_alazar_test_sdk SHARED support/alazar_sdk_stub.cpp)
+  set_target_properties(fmcw_alazar_test_sdk PROPERTIES OUTPUT_NAME ATSApi
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/alazar_test_sdk"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/alazar_test_sdk")
+  target_compile_features(fmcw_alazar_test_sdk PRIVATE cxx_std_17)
+  add_executable(fmcw_alazar_shutdown_tests alazar_shutdown_order_test.cpp)
+  target_link_libraries(fmcw_alazar_shutdown_tests PRIVATE fmcw_core delayimp)
+  target_link_options(fmcw_alazar_shutdown_tests PRIVATE /DELAYLOAD:ATSApi.dll)
+  target_compile_features(fmcw_alazar_shutdown_tests PRIVATE cxx_std_17)
+  add_dependencies(fmcw_alazar_shutdown_tests fmcw_alazar_test_sdk)
+  add_test(NAME fmcw_alazar_shutdown_tests COMMAND fmcw_alazar_shutdown_tests
+    $<TARGET_FILE:fmcw_alazar_test_sdk>)
+  set_tests_properties(fmcw_alazar_shutdown_tests PROPERTIES TIMEOUT 20 RUN_SERIAL TRUE)
+endif()
+
 add_executable(fmcw_edfa_concurrency_tests
   edfa_concurrency_test.cpp
 )

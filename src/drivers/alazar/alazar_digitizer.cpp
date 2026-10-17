@@ -206,6 +206,7 @@ struct AlazarDigitizer::Impl {
   MutableRawFrameBatchPtr compatibility_batch;
   std::size_t compatibility_record_index = 0;
   bool async_prepared = false;
+  bool abort_requested = false;
   std::uint64_t next_frame_id = 1;
   std::uint64_t current_buffer_timestamp_ns = 0;
   std::uint64_t previous_buffer_timestamp_ns = 0;
@@ -423,6 +424,7 @@ bool AlazarDigitizer::start(std::string& error) {
     }
   }
   releaseBuffers();
+  impl_->abort_requested = false;
   impl_->records_per_buffer = config_.digitizer.acquisition_mode == AcquisitionMode::Finite ?
       1U : config_.digitizer.records_per_buffer;
   impl_->record_metadata_templates.assign(impl_->records_per_buffer, {});
@@ -533,7 +535,7 @@ FrameWaitResult AlazarDigitizer::waitForBatch(MutableRawFrameBatchPtr& batch,
 #if FMCW_HAS_ALAZAR_SDK
   {
     std::lock_guard<std::mutex> telemetry_lock(telemetry_mutex_);
-    if (!telemetry_.device.running || !impl_->async_prepared) {
+    if (!telemetry_.device.running || !impl_->async_prepared || impl_->abort_requested) {
       error.clear();
       return FrameWaitResult::Stopped;
     }
@@ -575,15 +577,25 @@ FrameWaitResult AlazarDigitizer::waitForBatch(MutableRawFrameBatchPtr& batch,
     if (!impl_->posted_indices.empty()) {
       break;
     }
-    std::unique_lock<std::mutex> lease_lock(impl_->lease_state->mutex);
-    if (!impl_->lease_state->repost_enabled) {
+    const auto lease_state = impl_->lease_state;
+    std::unique_lock<std::mutex> lease_lock(lease_state->mutex);
+    if (!lease_state->repost_enabled) {
       error.clear();
       return FrameWaitResult::Stopped;
     }
-    if (!impl_->lease_state->condition.wait_until(lease_lock, deadline, [this] {
-          return !impl_->lease_state->released_indices.empty() ||
-              !impl_->lease_state->repost_enabled;
-        })) {
+    // Processing/storage may hold every DMA lease. Let Stop acquire mutex_,
+    // disable reposting and wake this wait without first waiting for its timeout.
+    lock.unlock();
+    const bool released = lease_state->condition.wait_until(lease_lock, deadline, [&] {
+      return !lease_state->released_indices.empty() || !lease_state->repost_enabled;
+    });
+    lease_lock.unlock();
+    lock.lock();
+    if (impl_->abort_requested || !impl_->async_prepared) {
+      error.clear();
+      return FrameWaitResult::Stopped;
+    }
+    if (!released) {
       error.clear();
       return FrameWaitResult::Timeout;
     }
@@ -591,23 +603,27 @@ FrameWaitResult AlazarDigitizer::waitForBatch(MutableRawFrameBatchPtr& batch,
 
   const auto buffer_index = impl_->posted_indices.front();
   auto* buffer = impl_->buffers[buffer_index]->data;
-  const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-      std::max(deadline - std::chrono::steady_clock::now(),
-               std::chrono::steady_clock::duration::zero()));
-  const auto wait_ms = static_cast<U32>(std::clamp<std::int64_t>(
-      remaining.count(), 0, std::numeric_limits<U32>::max()));
-
-  impl_->api_wait_active = true;
-  lock.unlock();
-  const auto result = AlazarWaitAsyncBufferComplete(impl_->board, buffer, wait_ms);
-  const auto acquisition_wakeup_timestamp_ns = nowNs();
-  lock.lock();
-  impl_->api_wait_active = false;
-  impl_->api_wait_condition.notify_all();
-  if (!impl_->async_prepared) {
-    error.clear();
-    return FrameWaitResult::Stopped;
-  }
+  RETURN_CODE result = ApiWaitTimeout;
+  std::uint64_t acquisition_wakeup_timestamp_ns = 0;
+  do {
+    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::max(deadline - std::chrono::steady_clock::now(),
+                 std::chrono::steady_clock::duration::zero()));
+    // Bound each SDK wait so Stop can join it before issuing Abort. Older ATS
+    // drivers (before 7.13.13) have a documented race between these two APIs.
+    const auto wait_ms = static_cast<U32>(std::clamp<std::int64_t>(remaining.count(), 0, 50));
+    impl_->api_wait_active = true;
+    lock.unlock();
+    result = AlazarWaitAsyncBufferComplete(impl_->board, buffer, wait_ms);
+    acquisition_wakeup_timestamp_ns = nowNs();
+    lock.lock();
+    impl_->api_wait_active = false;
+    impl_->api_wait_condition.notify_all();
+    if (impl_->abort_requested || !impl_->async_prepared) {
+      error.clear();
+      return FrameWaitResult::Stopped;
+    }
+  } while (result == ApiWaitTimeout && std::chrono::steady_clock::now() < deadline);
   if (result == ApiWaitTimeout) {
     error.clear();
     return FrameWaitResult::Timeout;
@@ -781,17 +797,20 @@ bool AlazarDigitizer::stop(std::string& error) {
 bool AlazarDigitizer::abortAsyncReadLocked(std::unique_lock<std::mutex>& lock,
                                             std::string& error) {
 #if FMCW_HAS_ALAZAR_SDK
+  // Prevent another receiver wait from entering while the condition wait below
+  // releases mutex_. No buffer may be released until the SDK wait has returned.
+  impl_->abort_requested = true;
   if (impl_->lease_state) {
     std::lock_guard<std::mutex> lease_lock(impl_->lease_state->mutex);
     impl_->lease_state->repost_enabled = false;
     impl_->lease_state->condition.notify_all();
   }
+  impl_->api_wait_condition.wait(lock, [this] { return !impl_->api_wait_active; });
   RETURN_CODE abort_code = ApiSuccess;
   if (impl_->async_prepared && impl_->board != nullptr) {
     abort_code = AlazarAbortAsyncRead(impl_->board);
     impl_->async_prepared = false;
   }
-  impl_->api_wait_condition.wait(lock, [this] { return !impl_->api_wait_active; });
   if (abort_code != ApiSuccess && abort_code != ApiDmaDone) {
     error = std::string("AlazarAbortAsyncRead failed: ") + AlazarErrorToText(abort_code);
     return false;
