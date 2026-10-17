@@ -59,6 +59,21 @@ if(MSVC AND FMCW_WITH_ALAZAR AND EXISTS "${ALAZAR_SDK_LIBRARY}")
   set_tests_properties(fmcw_alazar_shutdown_tests PROPERTIES TIMEOUT 20 RUN_SERIAL TRUE)
 endif()
 
+add_executable(fmcw_polygon_scanner_tests polygon_scanner_test.cpp)
+target_link_libraries(fmcw_polygon_scanner_tests PRIVATE fmcw_core)
+target_compile_features(fmcw_polygon_scanner_tests PRIVATE cxx_std_17)
+add_test(NAME fmcw_polygon_scanner_tests COMMAND fmcw_polygon_scanner_tests)
+set_tests_properties(fmcw_polygon_scanner_tests PROPERTIES TIMEOUT 30)
+if(WIN32)
+  foreach(_runtime_dll IN ITEMS "${FMCW_FFTW_RUNTIME_DLL}" "${FMCW_CUFFT_RUNTIME_DLL}")
+    if(EXISTS "${_runtime_dll}")
+      add_custom_command(TARGET fmcw_polygon_scanner_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_runtime_dll}"
+          $<TARGET_FILE_DIR:fmcw_polygon_scanner_tests>)
+    endif()
+  endforeach()
+endif()
+
 add_executable(fmcw_edfa_concurrency_tests
   edfa_concurrency_test.cpp
 )
@@ -87,6 +102,15 @@ if(FMCW_BUILD_QT_APPS)
   target_link_libraries(fmcw_basic_ui_tests PRIVATE fmcw_qt_common)
   add_test(NAME fmcw_basic_ui_tests COMMAND fmcw_basic_ui_tests)
   set_tests_properties(fmcw_basic_ui_tests PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
+  add_executable(fmcw_startup_tests startup_test.cpp)
+  target_link_libraries(fmcw_startup_tests PRIVATE fmcw_qt_common)
+  add_test(NAME fmcw_startup_tests COMMAND fmcw_startup_tests)
+  set_tests_properties(fmcw_startup_tests PROPERTIES TIMEOUT 20)
+  add_executable(fmcw_plot_widget_tests plot_widget_test.cpp)
+  target_link_libraries(fmcw_plot_widget_tests PRIVATE fmcw_qt_common Qt6::Gui)
+  target_compile_features(fmcw_plot_widget_tests PRIVATE cxx_std_17)
+  add_test(NAME fmcw_plot_widget_tests COMMAND fmcw_plot_widget_tests)
+  set_tests_properties(fmcw_plot_widget_tests PROPERTIES TIMEOUT 30)
   add_executable(fmcw_point_cloud_camera_tests point_cloud_camera_test.cpp)
   target_link_libraries(fmcw_point_cloud_camera_tests PRIVATE Qt6::Gui)
   target_include_directories(fmcw_point_cloud_camera_tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
@@ -113,7 +137,7 @@ if(FMCW_BUILD_QT_APPS)
     get_target_property(_fmcw_qt_core Qt6::Core IMPORTED_LOCATION_RELEASE)
     get_filename_component(_fmcw_qt_bin "${_fmcw_qt_core}" DIRECTORY)
     string(REPLACE ";" "\\;" _fmcw_ui_test_path "${_fmcw_qt_bin};$ENV{PATH}")
-    foreach(_qt_test IN ITEMS fmcw_basic_ui_tests fmcw_point_cloud_camera_tests
+    foreach(_qt_test IN ITEMS fmcw_basic_ui_tests fmcw_startup_tests fmcw_plot_widget_tests fmcw_point_cloud_camera_tests
         fmcw_point_cloud_gpu_1x fmcw_point_cloud_gpu_2x
         fmcw_point_cloud_gpu_no_msaa
         fmcw_point_cloud_painter_1x fmcw_point_cloud_painter_2x)

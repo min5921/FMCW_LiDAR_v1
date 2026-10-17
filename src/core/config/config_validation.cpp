@@ -246,28 +246,51 @@ ValidationResult ConfigValidator::validate(const SystemConfig& config) {
         "A-scan count must equal records_per_buffer and B-scan count must equal the configured line count",
         "Derive A-scans from the DMA record count and keep B-scans aligned with scan.y_line_count");
   }
-  if (config.mcu.enabled && config.mcu.waveform_source == McuWaveformSource::GeneratedRaster &&
+  const bool mems = config.mcu.enabled && config.mcu.scanner_type == ScannerType::MemsMirror;
+  if (mems && config.mcu.waveform_source == McuWaveformSource::GeneratedRaster &&
       derivedFramePointCount(config) > 15000U) {
     add(result, ValidationSeverity::Error, "scan.y_line_count",
         "The full-frame MCU waveform exceeds the firmware 15000-point buffer",
         "Reduce records_per_buffer or B-scans per frame");
   }
-  if (config.mcu.enabled && config.mcu.waveform_source == McuWaveformSource::LegacyXymFile &&
+  if (mems && config.mcu.waveform_source == McuWaveformSource::LegacyXymFile &&
       config.mcu.waveform_file.empty()) {
     add(result, ValidationSeverity::Error, "mcu.waveform_file",
         "Legacy MCU waveform mode requires an X/Y/M file",
         "Select the waveform text file in Scan / MCU");
   }
-  if (config.mcu.enabled && (config.scan.trigger_shift_samples <= -15000 ||
+  if (mems && (config.scan.trigger_shift_samples <= -15000 ||
       config.scan.trigger_shift_samples >= 15000)) {
     add(result, ValidationSeverity::Error, "scan.trigger_shift_samples",
         "B-trigger offset must fit within the MCU 15000-point waveform buffer",
         "Use an offset from -14999 to 14999 MCU samples; negative advances and positive delays the trigger");
   }
-  if (config.mcu.enabled && std::abs(config.scan.scanner_sample_rate_hz - 100000.0) > 1.0e-6) {
+  if (mems && std::abs(config.scan.scanner_sample_rate_hz - 100000.0) > 1.0e-6) {
     add(result, ValidationSeverity::Error, "scan.scanner_sample_rate_hz",
         "The active MCU firmware playback rate is fixed at 100 kHz",
         "Use 100000 Hz; legacy files are converted to this rate during upload");
+  }
+
+  if (config.mcu.enabled && config.mcu.scanner_type == ScannerType::Polygon) {
+    if (config.mcu.polygon_y_amplitude_pm && *config.mcu.polygon_y_amplitude_pm > 1000) {
+      add(result, ValidationSeverity::Error, "mcu.polygon_y_amplitude_pm",
+          "Polygon Y amplitude must be 0..1000 thousandths",
+          "Use the MCU's normalized Y range from 0.000 to 1.000");
+    }
+    if (config.scan.y_line_count != 24 || config.scan.bidirectional) {
+      add(result, ValidationSeverity::Error, "scan.y_line_count",
+          "Gecko Polygon firmware requires 24 unidirectional lines and one blank SOS slot",
+          "Select 24 B-scans per frame and disable bidirectional scanning");
+    }
+    if (config.mcu.polygon_delay_us < 1 || config.mcu.polygon_delay_us > 3739) {
+      add(result, ValidationSeverity::Error, "mcu.polygon_delay_us", "Polygon delay must be 1..3739 us",
+          "Set the SOS-to-B-trigger delay in microseconds");
+    }
+    if (config.mcu.baud_rate != 115200 || config.mcu.parity != SerialParity::None ||
+        config.mcu.stop_bits != 1 || !config.mcu.require_ack) {
+      add(result, ValidationSeverity::Error, "mcu.baud_rate", "Gecko MCU requires 115200 8-N-1 and acknowledged commands",
+          "Use the G474/F411 Gecko UART connection settings");
+    }
   }
 
   if (config.edfa.mode == EdfaMode::None && config.edfa.required_before_start) {
@@ -311,10 +334,20 @@ ValidationResult ConfigValidator::validate(const SystemConfig& config) {
         "Set a positive split_file_size_gb and flush_interval_ms");
   }
 
-  if (config.ui.plot_update_hz <= 0.0 || config.ui.plot_update_hz > 60.0 ||
-      config.ui.point_cloud_update_hz <= 0.0 || config.ui.point_cloud_update_hz > 30.0) {
-    add(result, ValidationSeverity::Error, "ui.plot_update_hz", "UI update rates exceed the supported real-time range",
-        "Use plot_update_hz in (0, 60] and point_cloud_update_hz in (0, 30]");
+  if (!std::isfinite(config.ui.plot_update_hz) ||
+      config.ui.plot_update_hz < 1.0 || config.ui.plot_update_hz > 60.0) {
+    add(result, ValidationSeverity::Error, "ui.plot_update_hz", "2D refresh rate must be finite and in [1, 60] Hz",
+        "Set plot_update_hz between 1 and 60");
+  }
+  if (!std::isfinite(config.ui.point_cloud_update_hz) ||
+      config.ui.point_cloud_update_hz < 1.0 || config.ui.point_cloud_update_hz > 30.0) {
+    add(result, ValidationSeverity::Error, "ui.point_cloud_update_hz", "3D refresh rate must be finite and in [1, 30] Hz",
+        "Set point_cloud_update_hz between 1 and 30");
+  }
+  if (!std::isfinite(config.ui.plot_line_width) ||
+      config.ui.plot_line_width < 1.0 || config.ui.plot_line_width > 5.0) {
+    add(result, ValidationSeverity::Error, "ui.plot_line_width", "Plot line width must be finite and in [1, 5]",
+        "Set plot_line_width between 1 and 5");
   }
   if (config.calibration.version.empty() || !std::isfinite(config.calibration.distance_offset_m) ||
       !std::isfinite(config.calibration.distance_scale) || !(config.calibration.distance_scale > 0.0) ||

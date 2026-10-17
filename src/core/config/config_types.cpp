@@ -200,6 +200,15 @@ bool fromString(std::string_view text, McuWaveformSource& value) {
                                  {"generated_raster", McuWaveformSource::GeneratedRaster}});
 }
 
+std::string toString(ScannerType value) {
+  return value == ScannerType::Polygon ? "polygon" : "mems_mirror";
+}
+
+bool fromString(std::string_view text, ScannerType& value) {
+  return parseEnum(text, value, {{"mems_mirror", ScannerType::MemsMirror},
+                                {"polygon", ScannerType::Polygon}});
+}
+
 std::uint32_t derivedAScanCount(const SystemConfig& config) {
   return config.digitizer.records_per_buffer;
 }
@@ -209,6 +218,8 @@ std::uint64_t derivedFramePointCount(const SystemConfig& config) {
 }
 
 double derivedMcuFrameTimeMs(const SystemConfig& config) {
+  // Offline fast-profile estimate; connected Polygon timing comes from UART STATUS.
+  if (config.mcu.scanner_type == ScannerType::Polygon) return 100.0;
   if (!(config.scan.scanner_sample_rate_hz > 0.0)) {
     return 0.0;
   }

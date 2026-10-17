@@ -243,6 +243,8 @@ PCD 파일 열기 옵션은 기본 제품에서 거부합니다. 시작 파일�
 | `serial/serial_transport.h / .cpp` | Windows COM 또는 Linux tty 열기·읽기·쓰기·정리, 사용 가능한 포트 조회 |
 | `mcu/mcu_protocol.h / .cpp` | 파형 구성·기존 XYM 파형 읽기, MCU 명령 문자열 생성과 ACK/오류 응답 해석 |
 | `mcu/mcu_serial_controller.h / .cpp` | 시리얼로 MCU에 파형 업로드·시작·정지 명령 전달, 응답·진행 상태 처리 |
+| `mcu/polygon_mcu_protocol.h / .cpp` | Gecko G474/F411의 상태 응답·24라인·25슬롯·지연값·fast/slow 주기 검증 |
+| `mcu/polygon_mcu_serial_controller.h / .cpp` | Polygon 연결 시 STATUS와 MCU 지연 읽기, 명시적 DELAY 송신, START/STOP, 상태 조회와 오류 해제. MCU 내부 파형을 사용 |
 | `edfa/edfa_protocol.h / .cpp` | EDFA 명령 바이트 생성과 상태·출력·활성화 응답 해석 |
 | `edfa/edfa_serial_controller.h / .cpp` | EDFA 연결과 명령 왕복, 출력 설정·상태 관리 |
 | `replay/replay_digitizer.h / .cpp` | 저장된 RAW 데이터를 읽어 실제 digitizer와 같은 입력 인터페이스로 공급 |
@@ -252,6 +254,15 @@ PCD 파일 열기 옵션은 기본 제품에서 거부합니다. 시작 파일�
 
 `protocol`은 **어떤 내용의 명령을 주고받는지**, `serial_controller`는 **실제로 보내고 응답을 기다리는 절차**,
 `serial_transport`는 **운영체제의 시리얼 포트를 다루는 일**을 맡습니다.
+
+Polygon의 명령·응답 비교 기준은 [F411 Python UART 클라이언트](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_uart.py)와
+[G474 Python UART 클라이언트](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_uart.py)입니다.
+같은 폴더의 `f411_test.py`와 `g474_test.py`에서 연결·START·STOP·상태 조회·지연 입력의 화면 흐름을 확인할 수 있습니다.
+Python은 프로토콜 비교용이며 C++의 `polygon_mcu_serial_controller`가 UART를 직접 처리합니다.
+연결과 CLEAR 후에는 STATUS의 실제 지연을 받아들이며 프로필 지연을 자동 전송하지 않습니다.
+`Apply Setup`은 PC 설정을 적용하고, MCU 지연 변경은 `Send Delay`로 명시적으로 요청합니다.
+MCU 지연과 ADC의 `records_per_buffer`는 각각 유지하고, 설정 의미와 사용자 LabVIEW 운전 조건은
+[장비 통신 안내](../hardware/device_protocols.md)를 따릅니다.
 
 ### `src/processing/` — 계산
 

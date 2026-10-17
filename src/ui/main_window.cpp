@@ -24,7 +24,6 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
-#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -402,7 +401,8 @@ QString darkStyleSheet() {
     }
     QProgressBar::chunk { background: #238b7b; }
     QTabWidget::pane { border: 1px solid #303c41; background: #192226; }
-    QWidget#plotSurface { background-color: #151e22; color: #dce5e7; }
+    QWidget#plotSurface, QWidget#liveTimePlot, QWidget#liveFftPlot,
+    QWidget#livePeakIndexPlot, QWidget#livePeakValuePlot { background-color: #151e22; color: #dce5e7; }
     QTabBar::tab {
       min-width: 106px;
       height: 31px;
@@ -496,7 +496,7 @@ MainWindow::MainWindow(QString platform_name, QWidget* parent)
     : QMainWindow(parent), platform_name_(std::move(platform_name)) {
   config_ = makeAts9371QualificationSimulatorConfig();
   if (platform_name_.compare(QStringLiteral("Jetson"), Qt::CaseInsensitive) == 0) {
-    config_.ui.plot_update_hz = 30.0;
+    config_.ui.point_cloud_update_hz = 8.0;
     config_.processing.fft_backend = FftBackendKind::Cuda;
     config_.mcu.port = "/dev/ttyTHS0";
   }
@@ -640,6 +640,7 @@ MainWindow::MainWindow(QString platform_name, QWidget* parent)
   live_display_timer_->start();
   navigation_->setCurrentRow(kOverviewPageIndex);
   validateControls();
+  setup_requests_.emplace_back("Apply configuration", config_);
   controller_->applyConfig(config_);
 }
 
@@ -741,14 +742,6 @@ QWidget* MainWindow::buildLivePage() {
   tools->addWidget(selected_a_scan_);
   tools->addWidget(selected_a_scan_status_);
   tools->addStretch(1);
-  auto* auto_range = new QToolButton(content);
-  auto_range->setCheckable(true);
-  auto_range->setChecked(true);
-  auto_range->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
-  auto_range->setToolTip("Auto range plots");
-  auto* manual_range = new QToolButton(content);
-  manual_range->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
-  manual_range->setToolTip("Set manual Y or Z range");
   freeze_button_ = new QToolButton(content);
   freeze_button_->setCheckable(true);
   freeze_button_->setIcon(style()->standardIcon(QStyle::SP_MediaPause));
@@ -766,11 +759,38 @@ QWidget* MainWindow::buildLivePage() {
   });
   connect(selected_a_scan_slider_, &QSlider::valueChanged,
           selected_a_scan_, &QSpinBox::setValue);
-  tools->addWidget(auto_range);
-  tools->addWidget(manual_range);
   tools->addWidget(freeze_button_);
   tools->addWidget(save_view);
   layout->addLayout(tools);
+  auto* display_tools = new QHBoxLayout;
+  plot_refresh_ = new QDoubleSpinBox(content);
+  plot_refresh_->setObjectName("plotRefreshHz");
+  plot_refresh_->setRange(1.0, 60.0);
+  plot_refresh_->setDecimals(1);
+  plot_refresh_->setValue(10.0);
+  plot_refresh_->setSuffix(" Hz");
+  plot_refresh_->setKeyboardTracking(false);
+  plot_refresh_->setFixedWidth(94);
+  plot_refresh_->setToolTip("Display refresh limit for this view. Acquisition, FFT and recording continue at full speed.");
+  plot_line_width_ = new QDoubleSpinBox(content);
+  plot_line_width_->setObjectName("plotLineWidth");
+  plot_line_width_->setRange(1.0, 5.0);
+  plot_line_width_->setDecimals(1);
+  plot_line_width_->setSingleStep(0.5);
+  plot_line_width_->setValue(2.0);
+  plot_line_width_->setSuffix(" px");
+  plot_line_width_->setFixedWidth(88);
+  plot_line_width_->setToolTip("Apply this line thickness to all graphs. Each graph's settings can override it independently.");
+  display_tools->addWidget(new QLabel("Refresh", content));
+  display_tools->addWidget(plot_refresh_);
+  display_tools->addSpacing(8);
+  display_tools->addWidget(new QLabel("All lines", content));
+  display_tools->addWidget(plot_line_width_);
+  display_tools->addStretch(1);
+  auto* settings_hint = new QLabel("Right-click a graph or use its settings button", content);
+  settings_hint->setProperty("caption", true);
+  display_tools->addWidget(settings_hint);
+  layout->addLayout(display_tools);
   live_display_diagnostics_ = new QLabel(
       "Display | DMA -- Hz | delivered -- Hz | painted -- Hz | waiting for live data", content);
   live_display_diagnostics_->setProperty("caption", true);
@@ -783,9 +803,11 @@ QWidget* MainWindow::buildLivePage() {
 
   live_tabs_ = new QTabWidget(content);
   time_plot_ = new LinePlotWidget(live_tabs_);
+  time_plot_->setObjectName("liveTimePlot");
   time_plot_->setTitle("Full-period Time Domain");
   time_plot_->setAxisLabels("Sample", "ADC full scale");
   fft_plot_ = new LinePlotWidget(live_tabs_);
+  fft_plot_->setObjectName("liveFftPlot");
   fft_plot_->setTitle("UP / DOWN FFT Spectrum");
   fft_plot_->setAxisLabels("FFT bin", "Magnitude (dB)");
 
@@ -794,9 +816,11 @@ QWidget* MainWindow::buildLivePage() {
   peak_layout->setContentsMargins(0, 0, 0, 0);
   peak_layout->setSpacing(0);
   peak_index_plot_ = new LinePlotWidget(peak_page);
+  peak_index_plot_->setObjectName("livePeakIndexPlot");
   peak_index_plot_->setTitle("Peak Index vs A-scan");
   peak_index_plot_->setAxisLabels("A-scan", "Peak bin");
   peak_value_plot_ = new LinePlotWidget(peak_page);
+  peak_value_plot_->setObjectName("livePeakValuePlot");
   peak_value_plot_->setTitle("Peak Value vs A-scan");
   peak_value_plot_->setAxisLabels("A-scan", "Magnitude (dB)");
   auto* peak_splitter = new QSplitter(Qt::Vertical, peak_page);
@@ -882,59 +906,19 @@ QWidget* MainWindow::buildLivePage() {
   live_tabs_->addTab(distance_plot_, "Distance / Velocity");
   live_tabs_->addTab(bscan_plot_, "B-scan | X forward depth");
   live_tabs_->addTab(point_cloud_page, "3D Point Cloud");
-  layout->addWidget(live_tabs_, 1);
-  connect(auto_range, &QToolButton::toggled, content, [this](bool enabled) {
-    const QList<LinePlotWidget*> line_plots = {time_plot_, fft_plot_, peak_index_plot_, peak_value_plot_, distance_plot_};
-    for (auto* plot : line_plots) {
-      plot->setAutoRange(enabled);
-    }
-    bscan_plot_->setAutoRange(enabled);
+  connect(live_tabs_, &QTabWidget::currentChanged, content, [settings_hint](int index) {
+    settings_hint->setText(index == 5 ? "3D: use point size and Fit View controls"
+        : "Right-click a graph or use its settings button");
   });
-  connect(manual_range, &QToolButton::clicked, this, [this, auto_range] {
-    LinePlotWidget* line_plot = nullptr;
-    HeatmapWidget* heatmap = nullptr;
-    if (live_tabs_->currentIndex() == 0) {
-      line_plot = time_plot_;
-    } else if (live_tabs_->currentIndex() == 1) {
-      line_plot = fft_plot_;
-    } else if (live_tabs_->currentIndex() == 2) {
-      bool selected = false;
-      const auto name = QInputDialog::getItem(this, "Manual range", "Plot",
-                                               {"Peak Index", "Peak Value"}, 0, false, &selected);
-      if (!selected) {
-        return;
-      }
-      line_plot = name == "Peak Index" ? peak_index_plot_ : peak_value_plot_;
-    } else if (live_tabs_->currentIndex() == 3) {
-      line_plot = distance_plot_;
-    } else if (live_tabs_->currentIndex() == 4) {
-      heatmap = bscan_plot_;
-    } else {
-      statusBar()->showMessage("Use Fit View to update the fixed 3D spatial bounds", 3000);
-      return;
-    }
-    const auto current = line_plot != nullptr ? line_plot->currentRange() : heatmap->currentRange();
-    bool accepted = false;
-    const auto minimum = QInputDialog::getDouble(this, "Manual range", "Minimum",
-                                                  current.first, -1.0e12, 1.0e12, 6, &accepted);
-    if (!accepted) {
-      return;
-    }
-    const auto maximum = QInputDialog::getDouble(this, "Manual range", "Maximum",
-                                                  current.second, -1.0e12, 1.0e12, 6, &accepted);
-    if (!accepted) {
-      return;
-    }
-    if (minimum >= maximum) {
-      QMessageBox::warning(this, "Manual range", "Maximum must be greater than minimum.");
-      return;
-    }
-    auto_range->setChecked(false);
-    if (line_plot != nullptr) {
-      line_plot->setManualRange(static_cast<float>(minimum), static_cast<float>(maximum));
-    } else {
-      heatmap->setManualRange(static_cast<float>(minimum), static_cast<float>(maximum));
-    }
+  layout->addWidget(live_tabs_, 1);
+  connect(plot_refresh_, &QDoubleSpinBox::valueChanged, this, [this](double hz) {
+    if (loading_controls_) return;
+    if (live_tabs_->currentIndex() == 5) cloud_display_hz_ = hz;
+    else plot_display_hz_ = hz;
+    applyDisplayPreferences();
+  });
+  connect(plot_line_width_, &QDoubleSpinBox::valueChanged, this, [this] {
+    if (!loading_controls_) applyDisplayPreferences(false, true);
   });
   connect(point_cloud_color_mode_, &QComboBox::currentIndexChanged,
           point_cloud_page, [this](int index) {
@@ -1037,6 +1021,7 @@ QWidget* MainWindow::buildDigitizerPage() {
   auto* dma_form = new QFormLayout(dma);
   tuneForm(dma_form);
   records_per_buffer_ = new QSpinBox(dma);
+  records_per_buffer_->setObjectName("recordsPerBuffer");
   records_per_buffer_->setRange(2, 15000);
   dma_buffer_count_ = new QSpinBox(dma);
   dma_buffer_count_->setRange(2, 128);
@@ -1212,16 +1197,70 @@ QWidget* MainWindow::buildScanMcuPage() {
   geometry_form->addRow("DMA B-scan rate", dma_bscan_rate_);
   geometry_form->addRow("Measured frame time", frame_time_);
   geometry_form->addRow("Scan direction", bidirectional_);
+  auto* polygon_angle_hint = new QLabel("Angle fields calibrate point-cloud coordinates. "
+      "Physical MEMS travel uses Y range (normalized) in Scanner / MCU.", geometry);
+  polygon_angle_hint->setWordWrap(true);
+  geometry_form->addRow(polygon_angle_hint);
+  polygon_controls_.append(polygon_angle_hint);
 
-  auto* mcu = groupBox("MCU Waveform", content);
+  auto* mcu = groupBox("Scanner / MCU", content);
   auto* mcu_form = new QFormLayout(mcu);
   tuneForm(mcu_form);
-  mcu_enabled_ = new QCheckBox("Use MCU scan and trigger controller", mcu);
+  scanner_type_ = new QComboBox(mcu);
+  scanner_type_->setObjectName("scannerType");
+  scanner_type_->addItem("Bypass", -1);
+  scanner_type_->addItem("Polygon", static_cast<int>(ScannerType::Polygon));
+  scanner_type_->addItem("MEMS Mirror", static_cast<int>(ScannerType::MemsMirror));
+  scanner_type_->setToolTip("Polygon: Gecko X / MEMS Y (G474 or F411 UART). MEMS Mirror: existing H750 waveform controller.");
+  polygon_delay_ = new QSpinBox(mcu);
+  polygon_delay_->setObjectName("polygonDelayUs");
+  polygon_delay_->setRange(1, 3739);
+  polygon_delay_->setValue(500);
+  polygon_delay_->setSuffix(" us");
+  polygon_delay_->setToolTip("SOS-to-B-trigger delay in microseconds; independent of the digitizer's sample delay. "
+                            "Align the trigger phase to the measured scan using 1..3739 us. "
+                            "Changing it keeps Records / buffer unchanged.");
+  auto* polygon_delay_row = new QWidget(mcu);
+  auto* polygon_delay_layout = new QHBoxLayout(polygon_delay_row);
+  polygon_delay_layout->setContentsMargins(0, 0, 0, 0);
+  polygon_delay_send_ = new QPushButton("Send Delay", polygon_delay_row);
+  polygon_delay_send_->setObjectName("polygonDelaySend");
+  polygon_delay_send_->setToolTip("Send DELAY over UART without reconnecting. Apply other setup changes first; "
+                                "the MCU accepts 1..3739 us independently of Records / buffer; "
+                                "recording locks the delay to the session metadata.");
+  polygon_delay_layout->addWidget(polygon_delay_, 1);
+  polygon_delay_layout->addWidget(polygon_delay_send_);
+  polygon_delay_status_ = new QLabel("Connect Polygon to read the applied delay", mcu);
+  polygon_delay_status_->setObjectName("polygonDelayReadback");
+  polygon_delay_status_->setWordWrap(true);
+  polygon_y_amplitude_ = new QDoubleSpinBox(mcu);
+  polygon_y_amplitude_->setObjectName("polygonYAmplitude");
+  polygon_y_amplitude_->setDecimals(3);
+  polygon_y_amplitude_->setRange(0.0, 1.0);
+  polygon_y_amplitude_->setSingleStep(0.01);
+  polygon_y_amplitude_->setValue(0.5);
+  polygon_y_amplitude_->setPrefix("+/- ");
+  polygon_y_amplitude_->setToolTip("Physical MEMS Y travel, normalized: 0 is center hold, 0.5 is +/-0.5, 1 is +/-1. "
+                                   "This is not a degree value. Same YAMP command as the Python MCU tester.");
+  auto* polygon_y_row = new QWidget(mcu);
+  auto* polygon_y_layout = new QHBoxLayout(polygon_y_row);
+  polygon_y_layout->setContentsMargins(0, 0, 0, 0);
+  polygon_y_layout->addWidget(polygon_y_amplitude_, 1);
+  polygon_y_amplitude_send_ = new QPushButton("Send Y Range", polygon_y_row);
+  polygon_y_amplitude_send_->setObjectName("polygonYAmplitudeSend");
+  polygon_y_layout->addWidget(polygon_y_amplitude_send_);
+  polygon_y_amplitude_status_ = new QLabel(mcu);
+  polygon_y_amplitude_status_->setObjectName("polygonYAmplitudeReadback");
+  polygon_y_amplitude_status_->setWordWrap(true);
+  scanner_clear_fault_ = new QPushButton("Clear Fault", mcu);
+  scanner_clear_fault_->setObjectName("scannerClearFault");
+  scanner_clear_fault_->setToolTip("Clear a Polygon MCU fault after relay-off shutdown is complete; does not start scanning.");
   auto* mcu_port_row = new QWidget(mcu);
   auto* mcu_port_layout = new QHBoxLayout(mcu_port_row);
   mcu_port_layout->setContentsMargins(0, 0, 0, 0);
   mcu_port_layout->setSpacing(6);
   mcu_port_ = new QComboBox(mcu_port_row);
+  mcu_port_->setObjectName("scannerPort");
   mcu_port_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
   mcu_port_refresh_ = new QToolButton(mcu_port_row);
   mcu_port_refresh_->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
@@ -1264,26 +1303,42 @@ QWidget* MainWindow::buildScanMcuPage() {
   mcu_upload_progress_->setValue(0);
   mcu_upload_progress_->setFormat("Idle");
   mcu_waveform_state_ = new QLabel("MCU bypass active", mcu);
+  mcu_waveform_state_->setObjectName("scannerStatus");
   mcu_waveform_state_->setWordWrap(true);
   mcu_waveform_state_->setProperty("statusKind", "neutral");
-  mcu_form->addRow("Controller", mcu_enabled_);
+  mcu_form->addRow("Scanner", scanner_type_);
   mcu_form->addRow("Serial port", mcu_port_row);
   mcu_form->addRow("Waveform source", mcu_waveform_source_);
   mcu_form->addRow("X/Y/M file", waveform_file_row);
   mcu_form->addRow("B-trigger offset", mcu_trigger_shift_);
+  mcu_form->addRow("Polygon trigger delay", polygon_delay_row);
+  mcu_form->addRow("MCU delay readback", polygon_delay_status_);
+  mcu_form->addRow("MEMS Y range (normalized)", polygon_y_row);
+  mcu_form->addRow("MCU Y range readback", polygon_y_amplitude_status_);
+  mcu_form->addRow("Polygon recovery", scanner_clear_fault_);
   mcu_form->addRow("Point rate", mcu_point_rate_);
   mcu_form->addRow("Cycle / waveform", mcu_frame_time_);
   mcu_form->addRow("DMA / MCU sync", frame_sync_state_);
   mcu_form->addRow("Full-frame waveform", upload_waveform_button_);
   mcu_form->addRow("Upload progress", mcu_upload_progress_);
   mcu_form->addRow("Current status", mcu_waveform_state_);
+  for (auto* field : QList<QWidget*>{mcu_waveform_source_, waveform_file_row, mcu_trigger_shift_,
+                                    upload_waveform_button_, mcu_upload_progress_}) {
+    mems_controls_.append(field);
+    if (auto* label = mcu_form->labelForField(field)) mems_controls_.append(label);
+  }
+  for (auto* field : QList<QWidget*>{polygon_delay_row, polygon_delay_status_, polygon_y_row,
+                                    polygon_y_amplitude_status_, scanner_clear_fault_}) {
+    polygon_controls_.append(field);
+    if (auto* label = mcu_form->labelForField(field)) polygon_controls_.append(label);
+  }
   layout->addWidget(geometry, 0, 0);
   layout->addWidget(mcu, 0, 1);
   layout->setColumnStretch(0, 1);
   layout->setColumnStretch(1, 1);
   layout->setRowStretch(1, 1);
   restart_required_controls_.append(QList<QWidget*>{x_start_, x_end_, y_start_, y_end_, y_lines_, bidirectional_,
-      mcu_enabled_, mcu_port_, mcu_port_refresh_, mcu_waveform_source_, mcu_waveform_file_,
+      scanner_type_, mcu_port_, mcu_port_refresh_, mcu_waveform_source_, mcu_waveform_file_,
       mcu_waveform_browse_, mcu_trigger_shift_,
       upload_waveform_button_});
   return wrapInScrollArea(content);
@@ -1544,7 +1599,7 @@ void MainWindow::connectUi() {
             }
           });
   connect(live_tabs_, &QTabWidget::currentChanged, this,
-          [this] { updateLivePlotSubscription(); });
+          [this] { updatePlotControls(); updateLivePlotSubscription(); });
   connect(load_button_, &QToolButton::clicked, this, &MainWindow::loadProfile);
   connect(save_button_, &QToolButton::clicked, this, &MainWindow::saveProfile);
   connect(apply_button_, &QPushButton::clicked, this, &MainWindow::applyProfile);
@@ -1561,7 +1616,9 @@ void MainWindow::connectUi() {
       return;
     }
     if (validateControls(true)) {
-      controller_->connectSystem(configFromControls());
+      const auto candidate = configFromControls();
+      setup_requests_.emplace_back("Connect", candidate);
+      controller_->connectSystem(candidate);
     }
   });
   connect(start_stop_button_, &QPushButton::clicked, this, [this] {
@@ -1579,7 +1636,6 @@ void MainWindow::connectUi() {
     }
     if (validateControls(true)) {
       point_cloud_plot_->clearSnapshot();
-      point_cloud_update_timer_.invalidate();
       controller_->startSystem();
     }
   });
@@ -1628,6 +1684,24 @@ void MainWindow::connectUi() {
         McuUploadStage::Preparing, 0, 0, "Preparing configured waveform"});
     controller_->uploadMcuWaveform();
   });
+  connect(scanner_clear_fault_, &QPushButton::clicked, controller_, &ApplicationController::clearScannerFault);
+  connect(polygon_delay_send_, &QPushButton::clicked, this, [this] {
+    if (scannerCommandPending() || !onlyPolygonSettingsChanged() || !setup_requests_.empty() ||
+        !runtime_status_.connected || !runtime_status_.mcu_ready || runtime_status_.recording) return;
+    pending_polygon_delay_ = static_cast<std::uint32_t>(polygon_delay_->value());
+    controller_->setScannerTriggerDelay(*pending_polygon_delay_);
+    updateMcuWaveformControls();
+    validateControls();
+  });
+  connect(polygon_y_amplitude_send_, &QPushButton::clicked, this, [this] {
+    if (scannerCommandPending() || !onlyPolygonSettingsChanged() || !setup_requests_.empty() ||
+        !runtime_status_.connected || !runtime_status_.mcu_ready || runtime_status_.recording ||
+        !runtime_status_.mcu_y_amplitude_supported) return;
+    pending_polygon_y_amplitude_ = static_cast<std::uint32_t>(std::lround(polygon_y_amplitude_->value() * 1000.0));
+    controller_->setScannerYAmplitude(*pending_polygon_y_amplitude_);
+    updateMcuWaveformControls();
+    validateControls();
+  });
   connect(freeze_button_, &QToolButton::toggled, this, [this](bool checked) {
     freeze_live_ = checked;
     freeze_button_->setIcon(style()->standardIcon(checked ? QStyle::SP_MediaPlay : QStyle::SP_MediaPause));
@@ -1639,7 +1713,35 @@ void MainWindow::connectUi() {
   connect(controller_, &ApplicationController::mcuUploadProgressChanged,
           this, &MainWindow::updateMcuUploadProgress);
   connect(controller_, &ApplicationController::logMessage, this, &MainWindow::appendLog);
+  connect(controller_, &ApplicationController::stopRequested, this, [this] {
+    if (stop_request_pending_) return;
+    stop_request_pending_ = true;
+    displayed_stop_stage_ = "REQUEST";
+    stop_stage_elapsed_timer_.restart();
+    stop_total_elapsed_timer_.restart();
+    // Respond on the GUI thread before a queued MCU transaction can finish.
+    updateStatus(runtime_status_);
+    updateControlAvailability();
+    validateControls();
+  });
   connect(controller_, &ApplicationController::commandFailed, this, [this](const QString& command, const QString& message) {
+    if (command == "Stop" || command == "Emergency stop") {
+      stop_request_pending_ = false;
+      updateStatus(runtime_status_);
+      updateControlAvailability();
+      validateControls();
+    }
+    if (!setup_requests_.empty() && setup_requests_.front().first == command) setup_requests_.pop_front();
+    if (command == "Scanner delay") {
+      pending_polygon_delay_.reset();
+      updateMcuWaveformControls();
+      validateControls();
+    }
+    if (command == "Scanner Y range") {
+      pending_polygon_y_amplitude_.reset();
+      updateMcuWaveformControls();
+      validateControls();
+    }
     if (command == "MCU waveform" && mcu_uploading_) {
       auto failed = mcu_upload_progress_state_;
       failed.stage = McuUploadStage::Failed;
@@ -1650,22 +1752,67 @@ void MainWindow::connectUi() {
   });
   connect(controller_, &ApplicationController::commandCompleted, this,
           [this](const QString& command, const QString& message) {
+            if (command == "Stop" || command == "Emergency stop") {
+              stop_request_pending_ = false;
+              updateStatus(runtime_status_);
+              updateControlAvailability();
+              validateControls();
+            }
             statusBar()->showMessage(QString("%1: %2").arg(command, message), 5000);
-            if (command == "Processing update") {
+            if (command == "Scanner delay" && pending_polygon_delay_) {
+              // Commit the value that was sent, even if controls change before the ACK.
+              config_.mcu.polygon_delay_us = *pending_polygon_delay_;
+              controls_config_.mcu.polygon_delay_us = *pending_polygon_delay_;
+              pending_polygon_delay_.reset();
+              config_dirty_ = ConfigProfileCodec::toJsonSnapshot(configFromControls()) !=
+                  ConfigProfileCodec::toJsonSnapshot(config_);
+              restart_dirty_ = restart_dirty_ && config_dirty_;
+              updateMcuWaveformControls();
+              updateMcuStatusDisplay();
+              validateControls();
+            } else if (command == "Scanner Y range" && pending_polygon_y_amplitude_) {
+              config_.mcu.polygon_y_amplitude_pm = controls_config_.mcu.polygon_y_amplitude_pm =
+                  *pending_polygon_y_amplitude_;
+              pending_polygon_y_amplitude_.reset();
+              config_dirty_ = ConfigProfileCodec::toJsonSnapshot(configFromControls()) !=
+                  ConfigProfileCodec::toJsonSnapshot(config_);
+              restart_dirty_ = restart_dirty_ && config_dirty_;
+              updateMcuWaveformControls();
+              updateMcuStatusDisplay();
+              validateControls();
+            } else if (command == "Clear scanner fault") {
+              adoptPolygonSettingsReadback();
+              config_dirty_ = ConfigProfileCodec::toJsonSnapshot(configFromControls()) !=
+                  ConfigProfileCodec::toJsonSnapshot(config_);
+              updateMcuWaveformControls();
+              updateMcuStatusDisplay();
+              validateControls();
+            } else if (command == "Processing update") {
               const auto candidate = configFromControls();
               config_.processing = candidate.processing;
               controls_config_.processing = candidate.processing;
-              config_dirty_ = restart_dirty_;
+              config_dirty_ = ConfigProfileCodec::toJsonSnapshot(configFromControls()) !=
+                  ConfigProfileCodec::toJsonSnapshot(config_);
+              updateMcuWaveformControls();
+              updateMcuStatusDisplay();
               validateControls();
             } else if (command == "Apply configuration" || command == "Connect" || command == "Start") {
-              config_ = configFromControls();
-              controls_config_ = config_;
-              config_dirty_ = false;
-              restart_dirty_ = false;
+              if (!setup_requests_.empty() && setup_requests_.front().first == command) {
+                config_ = std::move(setup_requests_.front().second);
+                setup_requests_.pop_front();
+              }
+              adoptPolygonSettingsReadback();
+              // Display preferences apply independently and may change during setup ACKs.
+              applyDisplayPreferences(false);
+              // Keep edits made while the worker was applying an earlier setup pending.
+              config_dirty_ = ConfigProfileCodec::toJsonSnapshot(configFromControls()) !=
+                  ConfigProfileCodec::toJsonSnapshot(config_);
+              restart_dirty_ = config_dirty_ && restart_dirty_;
+              if (!config_dirty_) controls_config_ = config_;
               if (command != "Start") {
                 updateMcuUploadProgress(McuUploadProgress{});
               }
-              if (!runtime_status_.running) {
+              if (!runtime_status_.running && !config_dirty_) {
                 digitizer_lock_state_->setText("READY | board settings applied");
                 digitizer_lock_state_->setProperty("statusKind", "ready");
                 repolish(digitizer_lock_state_);
@@ -1688,7 +1835,7 @@ void MainWindow::connectUi() {
       return;
     }
     time_plot_->setSeries({{"Full period", sharedPlotValues(snapshot, snapshot->full_scale_samples),
-                            QColor("#167a86")}}, snapshot->dma_buffer_sequence);
+                            QColor("#5fd9eb")}}, snapshot->dma_buffer_sequence);
     updateSelectedAScanStatus(snapshot->record_index_in_buffer,
                               snapshot->records_in_buffer,
                               snapshot->dma_buffer_sequence);
@@ -1702,9 +1849,9 @@ void MainWindow::connectUi() {
     const auto down_display_count = snapshot->down_magnitude_db.size() > 1U
         ? snapshot->down_magnitude_db.size() - 1U : 0U;
     fft_plot_->setSeries({{"UP", sharedPlotValues(snapshot, snapshot->up_magnitude_db),
-                           QColor("#188266"), up_display_count},
+                           QColor("#50d6af"), up_display_count},
                           {"DOWN", sharedPlotValues(snapshot, snapshot->down_magnitude_db),
-                           QColor("#d06432"), down_display_count}},
+                           QColor("#ffb45b"), down_display_count}},
                          snapshot->dma_buffer_sequence);
     updateSelectedAScanStatus(snapshot->record_index_in_buffer,
                               snapshot->records_in_buffer,
@@ -1715,10 +1862,10 @@ void MainWindow::connectUi() {
       return;
     }
     if (isLivePlotActive(2)) {
-      peak_index_plot_->setSeries({{"UP", sharedPlotValues(snapshot, snapshot->up_peak_index), QColor("#188266")},
-                                   {"DOWN", sharedPlotValues(snapshot, snapshot->down_peak_index), QColor("#d06432")}});
-      peak_value_plot_->setSeries({{"UP", sharedPlotValues(snapshot, snapshot->up_peak_value_db), QColor("#188266")},
-                                   {"DOWN", sharedPlotValues(snapshot, snapshot->down_peak_value_db), QColor("#d06432")}});
+      peak_index_plot_->setSeries({{"UP", sharedPlotValues(snapshot, snapshot->up_peak_index), QColor("#50d6af")},
+                                   {"DOWN", sharedPlotValues(snapshot, snapshot->down_peak_index), QColor("#ffb45b")}});
+      peak_value_plot_->setSeries({{"UP", sharedPlotValues(snapshot, snapshot->up_peak_value_db), QColor("#50d6af")},
+                                   {"DOWN", sharedPlotValues(snapshot, snapshot->down_peak_value_db), QColor("#ffb45b")}});
       return;
     }
     if (!isLivePlotActive(3)) {
@@ -1732,8 +1879,8 @@ void MainWindow::connectUi() {
         velocity[index] = std::numeric_limits<float>::quiet_NaN();
       }
     }
-    distance_plot_->setSeries({{"Distance (m)", ownedPlotValues(std::move(distance)), QColor("#13737f")},
-                                {"Velocity (m/s)", ownedPlotValues(std::move(velocity)), QColor("#ad4e61")}});
+    distance_plot_->setSeries({{"Distance (m)", ownedPlotValues(std::move(distance)), QColor("#5fd9eb")},
+                                {"Velocity (m/s)", ownedPlotValues(std::move(velocity)), QColor("#ed9fbe")}});
   });
   connect(controller_, &ApplicationController::bscanReady, this, [this](BScanSnapshotPtr snapshot) {
     if (isLivePlotActive(4) && snapshot != nullptr && snapshot->complete) {
@@ -1744,16 +1891,6 @@ void MainWindow::connectUi() {
   connect(controller_, &ApplicationController::pointCloudReady, this, [this](PointCloudSnapshotPtr snapshot) {
     if (!runtime_status_.running || !isLivePlotActive(5) || snapshot == nullptr || !snapshot->complete) {
       return;
-    }
-    const auto update_interval_ms = static_cast<qint64>(
-        1000.0 / std::clamp(config_.ui.point_cloud_update_hz, 1.0, 60.0));
-    if (point_cloud_update_timer_.isValid() && point_cloud_update_timer_.elapsed() < update_interval_ms) {
-      return;
-    }
-    if (point_cloud_update_timer_.isValid()) {
-      point_cloud_update_timer_.restart();
-    } else {
-      point_cloud_update_timer_.start();
     }
     displayPointCloudSnapshot(std::move(snapshot), QString("Live"));
   });
@@ -1778,14 +1915,14 @@ void MainWindow::connectUi() {
       input_range_, impedance_, coupling_, trigger_slope_, trigger_delay_, pre_trigger_,
       sweep_bandwidth_, sweep_rate_, edfa_mode_, edfa_port_,
       edfa_control_mode_, edfa_setpoint_, edfa_warmup_, x_start_, x_end_, y_start_, y_end_, y_lines_,
-      bidirectional_, mcu_enabled_, mcu_port_, mcu_waveform_source_, mcu_waveform_file_, mcu_trigger_shift_,
+      bidirectional_, scanner_type_, polygon_delay_, polygon_y_amplitude_, mcu_port_, mcu_waveform_source_, mcu_waveform_file_, mcu_trigger_shift_,
       fft_backend_, window_function_, dc_removal_,
       peak_threshold_, peak_start_, peak_end_,
       period_start_, up_start_, up_length_, down_start_, down_length_, guard_samples_, fft_length_,
       raw_enabled_, processed_enabled_,
       output_directory_, storage_queue_, split_size_, udp_enabled_, udp_ip_, udp_port_, udp_points_, udp_version_,
       udp_queue_, udp_policy_};
-  const QList<QObject*> runtime_controls = {dc_removal_, peak_threshold_, peak_start_, peak_end_};
+  const QList<QObject*> runtime_controls = {dc_removal_, peak_threshold_, peak_start_, peak_end_, polygon_delay_, polygon_y_amplitude_};
   connect(acquisition_source_, &QComboBox::currentIndexChanged,
           this, [this] {
             if (static_cast<AcquisitionSource>(acquisition_source_->currentData().toInt()) ==
@@ -1809,6 +1946,14 @@ void MainWindow::connectUi() {
     }
   });
   connect(mcu_waveform_source_, &QComboBox::currentIndexChanged, this, [this] {
+    updateMcuWaveformControls();
+    updateDerivedAcquisitionLabels();
+  });
+  connect(scanner_type_, &QComboBox::currentIndexChanged, this, [this] {
+    if (!loading_controls_ && scanner_type_->currentData().toInt() == static_cast<int>(ScannerType::Polygon)) {
+      y_lines_->setValue(24);
+      bidirectional_->setChecked(false);
+    }
     updateMcuWaveformControls();
     updateDerivedAcquisitionLabels();
   });
@@ -1923,10 +2068,13 @@ bool MainWindow::validateControls(bool show_dialog) {
       ? "Configuration is valid. Click to view validation details."
       : QString("Click to view validation details.\n\n%1").arg(tooltip));
   repolish(validation_button_);
-  start_stop_button_->setEnabled(runtime_status_.state != OperationState::Stopping &&
+  start_stop_button_->setEnabled(!stop_request_pending_ && runtime_status_.state != OperationState::Stopping &&
                                  (runtime_status_.running ||
-                                  (!mcu_uploading_ && errors == 0 && !config_dirty_)));
-  apply_button_->setEnabled(!runtime_status_.running && !mcu_uploading_ && errors == 0);
+                                  (!mcu_uploading_ && !scannerCommandPending() &&
+                                   !runtime_status_.mcu_trigger_delay_pending && !runtime_status_.mcu_y_amplitude_pending &&
+                                   errors == 0 && !config_dirty_)));
+  apply_button_->setEnabled(!stop_request_pending_ && runtime_status_.state != OperationState::Stopping &&
+      !runtime_status_.running && !mcu_uploading_ && !scannerCommandPending() && errors == 0);
   if (show_dialog && errors > 0) {
     QMessageBox::warning(this, "Configuration validation", tooltip);
   }
@@ -2026,7 +2174,11 @@ SystemConfig MainWindow::configFromControls() const {
   config.scan.x_pixel_count = derivedAScanCount(config);
   config.digitizer.a_scan_count = derivedAScanCount(config);
   config.digitizer.b_scan_count = config.scan.y_line_count;
-  config.mcu.enabled = mcu_enabled_->isChecked();
+  config.mcu.enabled = scanner_type_->currentData().toInt() >= 0;
+  if (config.mcu.enabled) config.mcu.scanner_type = static_cast<ScannerType>(scanner_type_->currentData().toInt());
+  config.mcu.polygon_delay_us = static_cast<std::uint32_t>(polygon_delay_->value());
+  if (config.mcu.polygon_y_amplitude_pm || runtime_status_.mcu_y_amplitude_supported)
+    config.mcu.polygon_y_amplitude_pm = static_cast<std::uint32_t>(std::lround(polygon_y_amplitude_->value() * 1000.0));
   config.mcu.port = mcu_port_->currentData().toString().trimmed().toStdString();
   config.mcu.waveform_source = static_cast<McuWaveformSource>(
       mcu_waveform_source_->currentData().toInt());
@@ -2291,6 +2443,21 @@ void MainWindow::updateDerivedAcquisitionLabels() {
     frame_time_->setText("Waiting for DMA | measured at runtime");
   }
   const auto point_rate_hz = kMcuWaveformPointRateHz;
+  if (scanner_type_->currentData().toInt() == static_cast<int>(ScannerType::Polygon)) {
+    mcu_point_rate_->setText("Gecko reference 1.5 kHz | SOS nominal 250 Hz");
+    const bool connected_polygon = runtime_status_.connected && config_.mcu.enabled &&
+        config_.mcu.scanner_type == ScannerType::Polygon;
+    const auto expected_ms = connected_polygon ? runtime_status_.mcu_frame_time_ms : 100.0;
+    const auto sos_per_slot = connected_polygon ? runtime_status_.mcu_sos_per_slot : 1U;
+    mcu_frame_time_->setText(QString("%1 ms expected | 24 Y + 1 blank slot | %2 SOS/slot")
+        .arg(expected_ms, 0, 'f', 3).arg(sos_per_slot));
+    frame_sync_state_->setText(runtime_status_.dma_bscan_period_ms > 0.0
+        ? QString("DMA %1 ms/frame | expected %2 ms incl. blank; verify AUX/SOS")
+            .arg(runtime_status_.dma_bscan_period_ms * b_scans, 0, 'f', 3).arg(expected_ms, 0, 'f', 3)
+        : "MCU B-trigger -> Alazar AUX | waiting for DMA timing");
+    setStyledProperty(frame_sync_state_, "statusKind", "neutral");
+    return;
+  }
   mcu_point_rate_->setText(QString("%1 kHz | firmware TIM6").arg(point_rate_hz / 1000.0, 0, 'g', 6));
   const auto waveform_source = static_cast<McuWaveformSource>(
       mcu_waveform_source_->currentData().toInt());
@@ -2386,7 +2553,10 @@ void MainWindow::loadConfigToControls(const SystemConfig& config, bool mark_pend
   y_end_->setValue(loaded.scan.y_end_deg);
   y_lines_->setValue(static_cast<int>(loaded.scan.y_line_count));
   bidirectional_->setChecked(loaded.scan.bidirectional);
-  mcu_enabled_->setChecked(loaded.mcu.enabled);
+  scanner_type_->setCurrentIndex(scanner_type_->findData(
+      loaded.mcu.enabled ? static_cast<int>(loaded.mcu.scanner_type) : -1));
+  polygon_delay_->setValue(static_cast<int>(loaded.mcu.polygon_delay_us));
+  polygon_y_amplitude_->setValue(loaded.mcu.polygon_y_amplitude_pm.value_or(500) / 1000.0);
   refreshMcuSerialPorts(QString::fromStdString(loaded.mcu.port));
   const auto waveform_source_index = mcu_waveform_source_->findData(
       static_cast<int>(loaded.mcu.waveform_source));
@@ -2428,7 +2598,12 @@ void MainWindow::loadConfigToControls(const SystemConfig& config, bool mark_pend
   updateDigitizerBoardDisplay();
   updateRuntimeSourceControls();
   updateDerivedAcquisitionLabels();
+  plot_display_hz_ = std::clamp(loaded.ui.plot_update_hz, 1.0, 60.0);
+  cloud_display_hz_ = std::clamp(loaded.ui.point_cloud_update_hz, 1.0, 30.0);
+  plot_line_width_->setValue(loaded.ui.plot_line_width);
+  updatePlotControls();
   loading_controls_ = false;
+  applyDisplayPreferences(true, true);
   config_dirty_ = mark_pending;
   restart_dirty_ = mark_pending;
   raw_indicator_->setText(raw_enabled_->isChecked() ? "RAW ON" : "RAW OFF");
@@ -2530,13 +2705,44 @@ void MainWindow::updateEdfaStatusDisplay() {
 void MainWindow::updateRuntimeSourceControls() {
   const auto source = static_cast<AcquisitionSource>(acquisition_source_->currentData().toInt());
   const bool replay = source == AcquisitionSource::Replay;
-  const bool editable = !runtime_status_.running && !mcu_uploading_;
+  const bool editable = !stop_request_pending_ && runtime_status_.state != OperationState::Stopping &&
+      !runtime_status_.running && !mcu_uploading_;
   replay_file_->setEnabled(replay && editable);
   replay_browse_->setEnabled(replay && editable);
   replay_loop_->setEnabled(replay && editable);
   replay_processing_history_->setEnabled(replay && editable);
   updateDigitizerBoardDisplay();
   updateMcuWaveformControls();
+}
+
+bool MainWindow::onlyPolygonSettingsChanged() const {
+  if (!config_.mcu.enabled || config_.mcu.scanner_type != ScannerType::Polygon) return false;
+  auto candidate = configFromControls();
+  candidate.mcu.polygon_delay_us = config_.mcu.polygon_delay_us;
+  candidate.mcu.polygon_y_amplitude_pm = config_.mcu.polygon_y_amplitude_pm;
+  return ConfigProfileCodec::toJsonSnapshot(candidate) == ConfigProfileCodec::toJsonSnapshot(config_);
+}
+
+void MainWindow::adoptPolygonSettingsReadback() {
+  if (!runtime_status_.connected || !config_.mcu.enabled ||
+      config_.mcu.scanner_type != ScannerType::Polygon || scannerCommandPending()) return;
+  const auto delay = runtime_status_.mcu_requested_trigger_delay_us;
+  if (delay < 1 || delay > 3739) return;
+  const bool unchanged = static_cast<std::uint32_t>(polygon_delay_->value()) == config_.mcu.polygon_delay_us;
+  config_.mcu.polygon_delay_us = controls_config_.mcu.polygon_delay_us = delay;
+  if (unchanged) {
+    const QSignalBlocker block(polygon_delay_);
+    polygon_delay_->setValue(static_cast<int>(delay));
+  }
+  const bool range_unchanged = static_cast<std::uint32_t>(std::lround(polygon_y_amplitude_->value() * 1000.0)) ==
+      config_.mcu.polygon_y_amplitude_pm.value_or(500);
+  const auto amplitude = runtime_status_.mcu_y_amplitude_supported
+      ? std::optional<std::uint32_t>(runtime_status_.mcu_requested_y_amplitude_pm) : std::nullopt;
+  config_.mcu.polygon_y_amplitude_pm = controls_config_.mcu.polygon_y_amplitude_pm = amplitude;
+  if (amplitude && range_unchanged) {
+    const QSignalBlocker block(polygon_y_amplitude_);
+    polygon_y_amplitude_->setValue(*amplitude / 1000.0);
+  }
 }
 
 void MainWindow::updateMcuWaveformControls() {
@@ -2546,17 +2752,60 @@ void MainWindow::updateMcuWaveformControls() {
   }
   const auto source = static_cast<McuWaveformSource>(mcu_waveform_source_->currentData().toInt());
   const bool file_mode = source == McuWaveformSource::LegacyXymFile;
-  const bool editable = !runtime_status_.running && !mcu_uploading_;
+  const bool stopping = stop_request_pending_ || runtime_status_.state == OperationState::Stopping;
+  const bool editable = !stopping && !runtime_status_.running && !mcu_uploading_;
+  const int scanner = scanner_type_->currentData().toInt();
+  const bool polygon = scanner == static_cast<int>(ScannerType::Polygon);
+  const bool mems = scanner == static_cast<int>(ScannerType::MemsMirror);
+  for (auto* field : mems_controls_) field->setVisible(mems);
+  for (auto* field : polygon_controls_) field->setVisible(polygon);
+  mcu_port_->setEnabled(editable && scanner >= 0);
+  mcu_port_refresh_->setEnabled(editable && scanner >= 0);
+  const bool connected_polygon = polygon && config_.mcu.enabled &&
+      config_.mcu.scanner_type == ScannerType::Polygon && runtime_status_.connected && !restart_dirty_;
+  const bool delay_available = !stopping && connected_polygon && runtime_status_.mcu_ready && !runtime_status_.recording && !mcu_uploading_ &&
+      !scannerCommandPending();
+  polygon_delay_->setEnabled((editable || delay_available) && !scannerCommandPending());
+  polygon_delay_send_->setEnabled(delay_available && setup_requests_.empty() && onlyPolygonSettingsChanged() &&
+      (static_cast<std::uint32_t>(polygon_delay_->value()) != config_.mcu.polygon_delay_us ||
+       runtime_status_.mcu_trigger_delay_pending));
+  polygon_delay_status_->setText(connected_polygon
+      ? QString("Applied %1 us | requested %2 us%3")
+          .arg(runtime_status_.mcu_trigger_delay_us).arg(runtime_status_.mcu_requested_trigger_delay_us)
+          .arg(runtime_status_.recording ? " | locked during recording" :
+               runtime_status_.mcu_trigger_delay_pending ? " | pending safe pulse boundary" : "")
+      : "Connect Polygon to read the applied delay");
+  const bool y_supported = connected_polygon && runtime_status_.mcu_y_amplitude_supported;
+  {
+    const QSignalBlocker block(polygon_y_amplitude_);
+    polygon_y_amplitude_->setMaximum(y_supported ? runtime_status_.mcu_y_amplitude_max_pm / 1000.0 : 1.0);
+  }
+  polygon_y_amplitude_->setEnabled(y_supported && delay_available);
+  const auto y_requested = static_cast<std::uint32_t>(std::lround(polygon_y_amplitude_->value() * 1000.0));
+  polygon_y_amplitude_send_->setEnabled(y_supported && delay_available && setup_requests_.empty() &&
+      onlyPolygonSettingsChanged() &&
+      (y_requested != runtime_status_.mcu_requested_y_amplitude_pm || runtime_status_.mcu_y_amplitude_pending));
+  polygon_y_amplitude_status_->setText(!connected_polygon ? "Connect Polygon to check YAMP support"
+      : !y_supported ? "This MCU firmware does not report YAMP support"
+      : QString("Applied +/- %1 | requested +/- %2%3")
+          .arg(runtime_status_.mcu_y_amplitude_pm / 1000.0, 0, 'f', 3)
+          .arg(runtime_status_.mcu_requested_y_amplitude_pm / 1000.0, 0, 'f', 3)
+          .arg(runtime_status_.recording ? " | locked during recording" :
+               runtime_status_.mcu_y_amplitude_pending ? " | pending next frame flyback" : ""));
+  scanner_clear_fault_->setEnabled(polygon && editable && runtime_status_.connected && !restart_dirty_);
+  y_lines_->setEnabled(editable && !polygon);
   mcu_waveform_file_->setEnabled(file_mode && editable);
+  mcu_waveform_source_->setEnabled(mems && editable);
   mcu_waveform_browse_->setEnabled(file_mode && editable);
-  bidirectional_->setText(file_mode ? "Bidirectional vector scan" : "Bidirectional raster");
-  bidirectional_->setEnabled(editable);
+  bidirectional_->setText(polygon ? "Unidirectional Polygon scan" :
+      file_mode ? "Bidirectional vector scan" : "Bidirectional raster");
+  bidirectional_->setEnabled(editable && !polygon);
   bidirectional_->setToolTip(file_mode
       ? "When enabled, odd B-scan lines are placed in reverse X order. "
         "When disabled, every line keeps acquisition order."
       : "Reverse the generated fast-axis command on alternating scan lines.");
   upload_waveform_button_->setEnabled(editable && runtime_status_.connected &&
-                                      mcu_enabled_->isChecked() && !restart_dirty_);
+                                      mems && !restart_dirty_);
   mcu_waveform_file_->setToolTip(file_mode
       ? "Header: sps <rate>. Remaining rows: normalized X Y and marker M."
       : "Generated raster contains one command point per A-scan across all B-scans.");
@@ -2653,11 +2902,26 @@ void MainWindow::updateMcuStatusDisplay() {
     return;
   }
   if (restart_dirty_) {
-    setStatusText(mcu_waveform_state_, "Setup changed | Apply Setup, then upload waveform", false);
+    setStatusText(mcu_waveform_state_, scanner_type_->currentData().toInt() == static_cast<int>(ScannerType::Polygon)
+        ? "Setup changed | Apply Setup to reconnect Polygon"
+        : "Setup changed | Apply Setup, then upload waveform", false);
     return;
   }
   if (runtime_status_.mcu_bypassed) {
     setStatusText(mcu_waveform_state_, "MCU bypass active", true, true);
+    return;
+  }
+  if (config_.mcu.scanner_type == ScannerType::Polygon) {
+    const bool delay_edited = onlyPolygonSettingsChanged() &&
+        static_cast<std::uint32_t>(polygon_delay_->value()) != config_.mcu.polygon_delay_us;
+    const auto suffix = !delay_edited ? "" : runtime_status_.connected
+        ? " | delay edited: press Send Delay" : " | delay edited: Apply Setup before connecting";
+    const bool range_edited = runtime_status_.mcu_y_amplitude_supported && onlyPolygonSettingsChanged() &&
+        static_cast<std::uint32_t>(std::lround(polygon_y_amplitude_->value() * 1000.0)) !=
+            runtime_status_.mcu_requested_y_amplitude_pm;
+    setStatusText(mcu_waveform_state_, (runtime_status_.mcu_detail.isEmpty()
+        ? QString("Polygon disconnected") : runtime_status_.mcu_detail) + suffix +
+        (range_edited ? " | Y range edited: press Send Y Range" : ""), runtime_status_.mcu_ready);
     return;
   }
   if (runtime_status_.mcu_scan_active) {
@@ -2691,8 +2955,9 @@ void MainWindow::updateMcuStatusDisplay() {
 }
 
 void MainWindow::updateControlAvailability() {
-  const bool editable = !runtime_status_.running && !mcu_uploading_;
-  connect_button_->setEnabled(editable);
+  const bool editable = !stop_request_pending_ && runtime_status_.state != OperationState::Stopping &&
+      !runtime_status_.running && !mcu_uploading_;
+  connect_button_->setEnabled(editable && !scannerCommandPending());
   load_button_->setEnabled(editable);
   save_button_->setEnabled(editable);
   profile_combo_->setEnabled(editable);
@@ -2709,6 +2974,33 @@ void MainWindow::updatePeakBinLimits() {
   const int last_usable_bin = std::max(1, fft_length_->value() / 2 - 1);
   peak_end_->setMaximum(last_usable_bin);
   peak_start_->setMaximum(std::max(0, last_usable_bin - 1));
+}
+
+void MainWindow::updatePlotControls() {
+  if (live_tabs_ == nullptr || plot_refresh_ == nullptr) return;
+  const bool cloud = live_tabs_->currentIndex() == 5;
+  const QSignalBlocker refresh_blocker(plot_refresh_);
+  plot_refresh_->setMaximum(cloud ? 30.0 : 60.0);
+  plot_refresh_->setValue(cloud ? cloud_display_hz_ : plot_display_hz_);
+  plot_refresh_->setToolTip(cloud
+      ? "3D display refresh limit; independent of graph refresh. Recording and UDP continue at full speed."
+      : "Graph display refresh limit; independent of 3D refresh. Acquisition, FFT and recording continue at full speed.");
+  plot_line_width_->setEnabled(live_tabs_->currentIndex() >= 0 && live_tabs_->currentIndex() <= 3);
+}
+
+void MainWindow::applyDisplayPreferences(bool notify_runtime, bool reset_line_widths) {
+  config_.ui.plot_update_hz = controls_config_.ui.plot_update_hz = plot_display_hz_;
+  config_.ui.point_cloud_update_hz = controls_config_.ui.point_cloud_update_hz = cloud_display_hz_;
+  config_.ui.plot_line_width = controls_config_.ui.plot_line_width = plot_line_width_->value();
+  // Per-graph overrides survive refresh changes and asynchronous setup ACKs.
+  // Only an explicit All lines change or profile load restores the baseline.
+  if (reset_line_widths) {
+    for (auto* plot : {time_plot_, fft_plot_, peak_index_plot_, peak_value_plot_, distance_plot_}) {
+      plot->setLineWidth(plot_line_width_->value());
+    }
+  }
+  if (notify_runtime && controller_ != nullptr)
+    controller_->setDisplayUpdateRates(plot_display_hz_, cloud_display_hz_);
 }
 
 void MainWindow::updateLivePlotSubscription() {
@@ -2864,7 +3156,7 @@ void MainWindow::applyProfile() {
     return;
   }
   const auto candidate = configFromControls();
-  if (ConfigProfileCodec::toJsonSnapshot(candidate) == ConfigProfileCodec::toJsonSnapshot(config_)) {
+  if (setup_requests_.empty() && ConfigProfileCodec::toJsonSnapshot(candidate) == ConfigProfileCodec::toJsonSnapshot(config_)) {
     config_dirty_ = false;
     restart_dirty_ = false;
     validateControls();
@@ -2873,6 +3165,7 @@ void MainWindow::applyProfile() {
     statusBar()->showMessage("Apply Setup: no changes; current device state preserved", 5000);
     return;
   }
+  setup_requests_.emplace_back("Apply configuration", candidate);
   controller_->applyConfig(candidate);
 }
 
@@ -2986,22 +3279,34 @@ void MainWindow::updateStatus(RuntimeStatus status) {
       runtime_status_.cuda_fft_active != status.cuda_fft_active ||
       runtime_status_.config_revision != status.config_revision ||
       runtime_status_.processing_revision != status.processing_revision ||
+      runtime_status_.mcu_ready != status.mcu_ready ||
+      runtime_status_.mcu_trigger_delay_us != status.mcu_trigger_delay_us ||
+      runtime_status_.mcu_requested_trigger_delay_us != status.mcu_requested_trigger_delay_us ||
+      runtime_status_.mcu_trigger_delay_pending != status.mcu_trigger_delay_pending ||
+      runtime_status_.mcu_y_amplitude_supported != status.mcu_y_amplitude_supported ||
+      runtime_status_.mcu_y_amplitude_pm != status.mcu_y_amplitude_pm ||
+      runtime_status_.mcu_requested_y_amplitude_pm != status.mcu_requested_y_amplitude_pm ||
+      runtime_status_.mcu_y_amplitude_max_pm != status.mcu_y_amplitude_max_pm ||
+      runtime_status_.mcu_y_amplitude_pending != status.mcu_y_amplitude_pending ||
+      runtime_status_.mcu_sos_per_slot != status.mcu_sos_per_slot ||
       runtime_status_.source_name != status.source_name;
   runtime_status_ = std::move(status);
   if (acquisition_started) {
     point_cloud_plot_->clearSnapshot();
-    point_cloud_update_timer_.invalidate();
   }
-  const bool stopping = runtime_status_.state == OperationState::Stopping;
+  const bool stopping = stop_request_pending_ || runtime_status_.state == OperationState::Stopping;
   const auto state = QString::fromStdString(toString(runtime_status_.state)).toUpper();
   const auto source_name = runtime_status_.source_name.isEmpty()
       ? QString::fromStdString(toString(config_.runtime.acquisition_source)).toUpper()
       : runtime_status_.source_name.toUpper();
   runtime_source_badge_->setText(QString("%1  |  %2").arg(platform_name_.toUpper(), source_name));
   if (stopping) {
+    if (!stop_total_elapsed_timer_.isValid()) stop_total_elapsed_timer_.start();
+    const auto stage = runtime_status_.state == OperationState::Stopping
+        ? runtime_status_.active_operation : QString("REQUEST");
     if (!stop_stage_elapsed_timer_.isValid() ||
-        displayed_stop_stage_ != runtime_status_.active_operation) {
-      displayed_stop_stage_ = runtime_status_.active_operation;
+        displayed_stop_stage_ != stage) {
+      displayed_stop_stage_ = stage;
       stop_stage_elapsed_timer_.restart();
     }
     if (!stop_stage_timer_->isActive()) {
@@ -3011,6 +3316,7 @@ void MainWindow::updateStatus(RuntimeStatus status) {
   } else {
     stop_stage_timer_->stop();
     stop_stage_elapsed_timer_.invalidate();
+    stop_total_elapsed_timer_.invalidate();
     displayed_stop_stage_.clear();
     runtime_state_label_->setText(state);
     setStyledProperty(runtime_state_label_, "statusKind",
@@ -3044,7 +3350,12 @@ void MainWindow::updateStatus(RuntimeStatus status) {
                           runtime_status_.edfa_connected && runtime_status_.edfa_ready
                               ? "READY\nOutput off" : "NOT READY\nEDFA disconnected");
   overview_mcu_->setText(runtime_status_.mcu_bypassed ? "BYPASS\nMCU disabled" :
-                         runtime_status_.mcu_waveform_loaded
+                         config_.mcu.scanner_type == ScannerType::Polygon
+                             ? QString("%1\nPolygon | delay %2 us")
+                                 .arg(runtime_status_.mcu_scan_active ? "SCANNING" :
+                                      runtime_status_.mcu_ready ? "READY" : "NOT READY")
+                                 .arg(runtime_status_.mcu_trigger_delay_us)
+                         : runtime_status_.mcu_waveform_loaded
                              ? QString("READY\n%1 points").arg(runtime_status_.mcu_waveform_points)
                              : "WAITING\nNo waveform");
   overview_processing_->setText(runtime_status_.backend_name.isEmpty() ? "NOT CONFIGURED" : runtime_status_.backend_name);
@@ -3157,7 +3468,7 @@ void MainWindow::updateStatus(RuntimeStatus status) {
 }
 
 void MainWindow::updateStopStageDisplay() {
-  if (runtime_status_.state != OperationState::Stopping || runtime_state_label_ == nullptr) {
+  if ((!stop_request_pending_ && runtime_status_.state != OperationState::Stopping) || runtime_state_label_ == nullptr) {
     return;
   }
   const auto stage = displayed_stop_stage_.isEmpty() ? QString("STOP") : displayed_stop_stage_;
@@ -3166,10 +3477,14 @@ void MainWindow::updateStopStageDisplay() {
       : 0.0;
   runtime_state_label_->setText(QString("STOPPING | %1").arg(stage));
   setStyledProperty(runtime_state_label_, "statusKind", "warn");
-  statusBar()->showMessage(QString("%1 active | %2 s | %3")
+  const auto total_seconds = stop_total_elapsed_timer_.isValid()
+      ? stop_total_elapsed_timer_.elapsed() / 1000.0 : elapsed_seconds;
+  statusBar()->showMessage(QString("%1 active | stage %2 s | total %3 s | %4")
                                .arg(stage)
                                .arg(elapsed_seconds, 0, 'f', 1)
-                               .arg(runtime_status_.detail),
+                               .arg(total_seconds, 0, 'f', 1)
+                               .arg(stage == "REQUEST" ? QString("Stop requested; waiting for the current device transaction...")
+                                                       : runtime_status_.detail),
                            0);
 }
 

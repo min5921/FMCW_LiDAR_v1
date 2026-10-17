@@ -132,6 +132,17 @@ struct McuStatus {
   std::uint32_t marker_rising_edges = 0;
   double waveform_sample_rate_hz = 0.0;
   bool scan_enabled = false;
+  // Polygon UART readback: ACK can precede the safe application boundary.
+  std::uint32_t trigger_delay_us = 0;
+  std::uint32_t requested_trigger_delay_us = 0;
+  bool trigger_delay_pending = false;
+  bool y_amplitude_supported = false;
+  std::uint32_t y_amplitude_pm = 0;
+  std::uint32_t requested_y_amplitude_pm = 0;
+  std::uint32_t y_amplitude_max_pm = 0;
+  bool y_amplitude_pending = false;
+  std::uint32_t sos_per_slot = 1;
+  double frame_time_ms = 0.0;
   std::string last_ack;
 };
 
@@ -169,6 +180,14 @@ class IMcuController {
   virtual bool startScan(std::string& error) = 0;
   virtual bool stopScan(std::string& error) = 0;
   virtual bool emergencyStop(std::string& error) = 0;
+  virtual bool pollStatus(std::string& error) { error.clear(); return true; }
+  virtual bool clearFault(std::string& error) { error = "This scanner has no fault-clear command"; return false; }
+  virtual bool setTriggerDelay(std::uint32_t, std::string& error) {
+    error = "This scanner has no UART trigger-delay command"; return false;
+  }
+  virtual bool setYAmplitude(std::uint32_t, std::string& error) {
+    error = "This scanner has no UART Y-range command"; return false;
+  }
 };
 
 class IUdpSender {

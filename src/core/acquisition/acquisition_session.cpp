@@ -138,7 +138,7 @@ bool AcquisitionSession::arm(std::string& error, const CancellationCheck& cancel
 
   active_waveform_.reset();
   scan_line_sequence_ = 0U;
-  if (config_.mcu.enabled) {
+  if (config_.mcu.enabled && config_.mcu.scanner_type == ScannerType::MemsMirror) {
     active_waveform_ = mcu_.loadedWaveform();
     if (!active_waveform_ || !active_waveform_->valid() ||
         active_waveform_->logical_marker_indices.size() != config_.scan.y_line_count ||
@@ -146,6 +146,12 @@ bool AcquisitionSession::arm(std::string& error, const CancellationCheck& cancel
       error = "Loaded MCU waveform does not provide one logical and emitted B-trigger per configured scan line";
       return false;
     }
+  }
+
+  if (config_.mcu.enabled && config_.mcu.scanner_type == ScannerType::Polygon &&
+      (!mcu_.status().device.connected || !mcu_.status().device.ready)) {
+    error = "Polygon MCU is not ready; connect it and clear any reported fault";
+    return false;
   }
 
   if (config_.edfa.mode == EdfaMode::Controlled) {

@@ -1059,6 +1059,74 @@ void testContinuousAcquisitionWorker() {
   expect(session.stop(error), "finite worker session finalizes cleanly");
 }
 
+// Hold a completed DMA batch until the test has issued Stop. No timing guess is
+// needed to reproduce a receiver completion racing cancellation.
+class HeldCompletionDigitizer final : public fmcw::IDigitizer {
+ public:
+  std::string name() const override { return fake_.name(); }
+  fmcw::DigitizerTelemetry telemetry() const override { return fake_.telemetry(); }
+  bool configure(const fmcw::SystemConfig& config, std::string& error) override { return fake_.configure(config, error); }
+  bool connect(std::string& error) override { return fake_.connect(error); }
+  void disconnect() override { fake_.disconnect(); }
+  bool start(std::string& error) override { return fake_.start(error); }
+  bool abort(std::string& error) override { return fake_.abort(error); }
+  bool stop(std::string& error) override { return fake_.stop(error); }
+  fmcw::FrameWaitResult waitForFrame(fmcw::RawFrame& frame, std::chrono::milliseconds timeout,
+                                   std::string& error) override { return fake_.waitForFrame(frame, timeout, error); }
+  fmcw::FrameWaitResult waitForBatch(fmcw::MutableRawFrameBatchPtr& batch, std::chrono::milliseconds timeout,
+                                   std::string& error) override {
+    const auto result = fake_.waitForBatch(batch, timeout, error);
+    if (result == fmcw::FrameWaitResult::FrameReady) {
+      std::unique_lock<std::mutex> lock(mutex);
+      completed = true; condition.notify_all();
+      condition.wait_for(lock, std::chrono::seconds(2), [&] { return released; });
+    }
+    return result;
+  }
+  std::mutex mutex;
+  std::condition_variable condition;
+  bool completed = false, released = false;
+ private:
+  fmcw::FakeDigitizer fake_;
+};
+
+void testStopRacingCompletedBatch() {
+  for (const bool stop_in_consumer : {false, true}) {
+    HeldCompletionDigitizer digitizer;
+    fmcw::FakeEdfaController edfa;
+    fmcw::FakeMcuController mcu;
+    fmcw::AcquisitionSession session(digitizer, edfa, mcu);
+    fmcw::SystemConfig config;
+    config.digitizer.records_per_buffer = config.digitizer.a_scan_count = config.scan.x_pixel_count = 4;
+    std::string error;
+    expect(session.configure(config, 20, error) && session.connect(error) && session.arm(error),
+           "Stop race fixture arms without hardware");
+    fmcw::ContinuousAcquisitionWorker worker(session);
+    unsigned delivered = 0;
+    expect(worker.start([&](fmcw::RawFrameBatchPtr, std::string& detail) {
+      ++delivered;
+      worker.requestStop();
+      detail = "Runtime is no longer accepting DMA batches";
+      return false;
+    }, {}, error), "Stop race worker starts");
+    {
+      std::unique_lock<std::mutex> lock(digitizer.mutex);
+      expect(digitizer.condition.wait_for(lock, std::chrono::seconds(2), [&] { return digitizer.completed; }),
+             "A completed batch is held at the cancellation boundary");
+    }
+    if (!stop_in_consumer) worker.requestStop();
+    {
+      std::lock_guard<std::mutex> lock(digitizer.mutex);
+      digitizer.released = true;
+      digitizer.condition.notify_all();
+    }
+    expect(worker.waitUntilStopped(error) && !worker.status().failed,
+           "Operator Stop racing a completion or consumer rejection is not an acquisition failure");
+    expect(delivered == (stop_in_consumer ? 1U : 0U), "A batch completed after Stop is not forwarded");
+    expect(session.stop(error), "Stop race fixture finalizes");
+  }
+}
+
 void testRuntimeAdapterFactory() {
   const auto simulator = fmcw::createRuntimeAdapters(fmcw::AcquisitionSource::Simulator);
   const auto replay = fmcw::createRuntimeAdapters(fmcw::AcquisitionSource::Replay);
@@ -1236,6 +1304,7 @@ int main() {
   testGlobalStopDeviceOrder();
   testRawFrameBatchPoolLifetime();
   testContinuousAcquisitionWorker();
+  testStopRacingCompletedBatch();
   testRuntimeAdapterFactory();
   testOptionalControlledDevicesAndChannelB();
   testScannerStartFailureRollsBackArmedDevices();

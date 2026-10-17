@@ -3,6 +3,7 @@
 #include "core/types/frame_types.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -95,6 +96,9 @@ enum class McuWaveformSource {
   LegacyXymFile,
   GeneratedRaster,
 };
+
+// Bypass is represented by mcu.enabled=false, preserving existing profiles.
+enum class ScannerType { MemsMirror, Polygon };
 
 struct OpticalPowerSetpoint {
   double value = 10.0;
@@ -222,8 +226,9 @@ struct StorageConfig {
 };
 
 struct UiConfig {
-  double plot_update_hz = 60.0;
+  double plot_update_hz = 10.0;
   double point_cloud_update_hz = 10.0;
+  double plot_line_width = 2.0;
   // Legacy profile keys retained for compatibility; current widgets own these display options.
   bool segment_overlay = true;
   std::string color_map = "viridis";
@@ -243,6 +248,10 @@ struct CalibrationConfig {
 
 struct McuConfig {
   bool enabled = false;
+  ScannerType scanner_type = ScannerType::MemsMirror;
+  std::uint32_t polygon_delay_us = 500;
+  // MCU readback/explicit YAMP request, in thousandths; absent on older firmware.
+  std::optional<std::uint32_t> polygon_y_amplitude_pm;
   std::string port;
   McuWaveformSource waveform_source = McuWaveformSource::LegacyXymFile;
   std::string waveform_file = "config/waveforms/mems_xym_100ksps.txt";
@@ -296,6 +305,7 @@ std::string toString(QueueOverflowPolicy value);
 std::string toString(UdpBackpressurePolicy value);
 std::string toString(SerialParity value);
 std::string toString(McuWaveformSource value);
+std::string toString(ScannerType value);
 
 bool fromString(std::string_view text, DigitizerChannel& value);
 bool fromString(std::string_view text, Coupling& value);
@@ -314,5 +324,6 @@ bool fromString(std::string_view text, QueueOverflowPolicy& value);
 bool fromString(std::string_view text, UdpBackpressurePolicy& value);
 bool fromString(std::string_view text, SerialParity& value);
 bool fromString(std::string_view text, McuWaveformSource& value);
+bool fromString(std::string_view text, ScannerType& value);
 
 }  // namespace fmcw

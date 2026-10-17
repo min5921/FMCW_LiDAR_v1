@@ -61,8 +61,24 @@ class RuntimeWorker final : public QObject {
   void initialize() {
     ui_timer_ = new QTimer(this);
     ui_timer_->setTimerType(Qt::PreciseTimer);
-    ui_timer_->setInterval(33);
+    // Health checks keep their cadence even when the user slows graph updates.
+    ui_timer_->setInterval(16);
     connect(ui_timer_, &QTimer::timeout, this, &RuntimeWorker::publishPeriodic);
+    scanner_timer_ = new QTimer(this);
+    scanner_timer_->setInterval(500);
+    connect(scanner_timer_, &QTimer::timeout, this, [this] {
+      if (!connected_ || !config_.mcu.enabled || config_.mcu.scanner_type != ScannerType::Polygon) return;
+      std::string error;
+      if (!adapters_.mcu->pollStatus(error)) {
+        scanner_timer_->stop();
+        if (running_) stopRuntime(false, qString(error), true);
+        fail("Polygon status", qString(error));
+      } else if (running_ && !adapters_.mcu->status().scan_enabled) {
+        stopRuntime(false, "Polygon scanner stopped unexpectedly", true);
+      } else {
+        publishStatus(qString(adapters_.mcu->status().device.detail));
+      }
+    });
     QString error;
     if (!selectRuntimeAdapters(AcquisitionSource::Simulator, error)) {
       fail("Runtime initialization", error);
@@ -93,6 +109,7 @@ class RuntimeWorker final : public QObject {
       return;
     }
     connected_ = true;
+    adoptPolygonSettingsReadback();
     state_ = OperationState::Ready;
     startEdfaMonitor();
     emitLog("INFO", "Device", qString(adapters_.display_name) + " adapters connected");
@@ -129,6 +146,14 @@ class RuntimeWorker final : public QObject {
       reject("Start", "Apply Setup before starting acquisition");
       return;
     }
+    // Validate the applied setup before connecting, enabling outputs or arming.
+    // Polygon DELAY is an MCU phase setting, independent of the ADC record count.
+    for (const auto& issue : ConfigValidator::validate(config_).issues) {
+      if (issue.severity == ValidationSeverity::Error) {
+        reject("Start", qString(issue.path + ": " + issue.message));
+        return;
+      }
+    }
     if (!connected_) {
       std::string core_error;
       if (session_ == nullptr || !session_->connect(core_error)) {
@@ -136,15 +161,24 @@ class RuntimeWorker final : public QObject {
         return;
       }
       connected_ = true;
+      adoptPolygonSettingsReadback();
       startEdfaMonitor();
     }
 
 
+    adoptPolygonSettingsReadback();
     const auto preflight = session_->telemetry();
+    if (config_.mcu.enabled && config_.mcu.scanner_type == ScannerType::Polygon &&
+        (preflight.mcu.trigger_delay_pending || preflight.mcu.y_amplitude_pending)) {
+      reject("Start", "Wait for the MCU to apply its requested delay and Y range"); return;
+    }
     if (config_.mcu.enabled &&
         (!preflight.mcu.device.connected || !preflight.mcu.device.ready ||
-         preflight.mcu.waveform_points == 0U || mcu_waveform_revision_ != config_revision_)) {
-      reject("Start", "Upload the MCU waveform after the latest Apply Setup before starting");
+         (config_.mcu.scanner_type == ScannerType::MemsMirror &&
+          (preflight.mcu.waveform_points == 0U || mcu_waveform_revision_ != config_revision_)))) {
+      reject("Start", config_.mcu.scanner_type == ScannerType::Polygon
+          ? "Polygon MCU is not ready; connect it and clear any fault"
+          : "Upload the MCU waveform after the latest Apply Setup before starting");
       return;
     }
 
@@ -164,6 +198,7 @@ class RuntimeWorker final : public QObject {
       options.session.start_timestamp_utc_ns = utcNowNs();
       auto recorded_config = config_;
       if (recorded_config.mcu.enabled &&
+          recorded_config.mcu.scanner_type == ScannerType::MemsMirror &&
           recorded_config.mcu.waveform_source == McuWaveformSource::LegacyXymFile &&
           !recorded_config.mcu.waveform_file.empty()) {
         std::error_code directory_error;
@@ -313,8 +348,8 @@ class RuntimeWorker final : public QObject {
     running_ = true;
     recording_ = config_.storage.raw_enabled || config_.storage.processed_enabled;
     state_ = recording_ ? OperationState::Recording : OperationState::Acquiring;
-    ui_timer_->setInterval(std::max(
-        16, static_cast<int>(std::lround(1000.0 / std::clamp(config_.ui.plot_update_hz, 1.0, 60.0)))));
+    next_plot_snapshot_ = {};
+    next_cloud_snapshot_ = {};
     ui_timer_->start();
     status_publish_timer_.restart();
     emitLog("INFO", "Acquisition",
@@ -411,6 +446,8 @@ class RuntimeWorker final : public QObject {
       return;
     }
     active_live_plot_index_ = next_index;
+    if (next_index == 5) next_cloud_snapshot_ = {};
+    else next_plot_snapshot_ = {};
     switch (active_live_plot_index_) {
       case 0: last_waveform_snapshot_.reset(); break;
       case 1: last_fft_snapshot_.reset(); break;
@@ -420,7 +457,7 @@ class RuntimeWorker final : public QObject {
       case 5: last_point_cloud_snapshot_.reset(); break;
       default: break;
     }
-    publishSnapshots();
+    publishSnapshots(true);
   }
 
   void setEdfaOutputRuntime(bool enabled) {
@@ -454,6 +491,12 @@ class RuntimeWorker final : public QObject {
   }
 
   void uploadMcuWaveformRuntime(std::uint64_t epoch) {
+    if (config_.mcu.scanner_type == ScannerType::Polygon) {
+      emit mcuUploadProgress(McuUploadProgress{McuUploadStage::Failed, 0, 0,
+          "Polygon scan rows are stored in Gecko firmware; no waveform upload is required"});
+      reject("MCU waveform", "Select MEMS Mirror to upload a waveform");
+      return;
+    }
     const auto cancelled = cancellationCheck(epoch);
     if (cancelled()) { reject("MCU waveform", "Upload request cancelled"); return; }
     const auto report = [this](McuUploadStage stage, std::uint32_t completed,
@@ -584,6 +627,80 @@ class RuntimeWorker final : public QObject {
                               .arg(qString(loaded_status.last_ack)));
   }
 
+  void clearScannerFaultRuntime() {
+    if (!connected_ || running_ || !config_.mcu.enabled || config_.mcu.scanner_type != ScannerType::Polygon) {
+      reject("Clear scanner fault", "Connect an idle Polygon controller first"); return;
+    }
+    std::string error;
+    if (!adapters_.mcu->clearFault(error)) { reject("Clear scanner fault", qString(error)); return; }
+    adoptPolygonSettingsReadback();
+    scanner_timer_->start();
+    publishStatus("Polygon fault cleared; MCU delay read back");
+    emit commandCompleted("Clear scanner fault", "Polygon ready");
+  }
+
+  void setScannerTriggerDelayRuntime(std::uint32_t delay_us) {
+    if (!connected_ || !config_.mcu.enabled || config_.mcu.scanner_type != ScannerType::Polygon) {
+      reject("Scanner delay", "Connect a Polygon controller first"); return;
+    }
+    // Recordings keep one scanner timing snapshot for the complete session.
+    if (recording_) {
+      reject("Scanner delay", "Stop recording before changing the scanner trigger delay"); return;
+    }
+    if (delay_us < 1 || delay_us > 3739) {
+      reject("Scanner delay", "Polygon delay must be 1..3739 us"); return;
+    }
+    // Match the Python MCU tester: DELAY validates the firmware's integer range
+    // and UART reply, without deriving a record-count limit from the SOS phase.
+    std::string error;
+    if (!adapters_.mcu->setTriggerDelay(delay_us, error)) {
+      const auto mcu = adapters_.mcu->status();
+      if (running_ && (!mcu.device.connected || !mcu.device.ready)) stopRuntime(false, qString(error), true);
+      publishStatus(qString(error));
+      reject("Scanner delay", qString(error)); return;
+    }
+    config_.mcu.polygon_delay_us = delay_us;
+    emitLog("INFO", "MCU", QString("UART trigger delay requested: %1 us").arg(delay_us));
+    publishStatus(qString(adapters_.mcu->status().device.detail));
+    emit commandCompleted("Scanner delay", QString("%1 us accepted; see MCU applied/requested readback").arg(delay_us));
+  }
+
+  void setScannerYAmplitudeRuntime(std::uint32_t amplitude_pm) {
+    if (!connected_ || !config_.mcu.enabled || config_.mcu.scanner_type != ScannerType::Polygon) {
+      reject("Scanner Y range", "Connect a Polygon controller first"); return;
+    }
+    if (recording_) {
+      reject("Scanner Y range", "Stop recording before changing the scanner Y range"); return;
+    }
+    if (amplitude_pm > 1000) { reject("Scanner Y range", "Use a normalized range from 0.000 to 1.000"); return; }
+    std::string error;
+    if (!adapters_.mcu->setYAmplitude(amplitude_pm, error)) {
+      const auto mcu = adapters_.mcu->status();
+      if (running_ && (!mcu.device.connected || !mcu.device.ready)) stopRuntime(false, qString(error), true);
+      publishStatus(qString(error));
+      reject("Scanner Y range", qString(error)); return;
+    }
+    config_.mcu.polygon_y_amplitude_pm = amplitude_pm;
+    emitLog("INFO", "MCU", QString("UART Y range requested: +/- %1 (normalized)").arg(amplitude_pm / 1000.0, 0, 'f', 3));
+    publishStatus(qString(adapters_.mcu->status().device.detail));
+    emit commandCompleted("Scanner Y range", "YAMP accepted; see MCU applied/requested readback");
+  }
+
+  void setDisplayUpdateRatesRuntime(double plot_hz, double cloud_hz) {
+    if (!std::isfinite(plot_hz) || plot_hz < 1.0 || plot_hz > 60.0 ||
+        !std::isfinite(cloud_hz) || cloud_hz < 1.0 || cloud_hz > 30.0) {
+      reject("Display update", "Use plot refresh 1..60 Hz and point-cloud refresh 1..30 Hz");
+      return;
+    }
+    // Presentation rates do not configure acquisition, processing, or storage.
+    config_.ui.plot_update_hz = plot_hz;
+    config_.ui.point_cloud_update_hz = cloud_hz;
+    next_plot_snapshot_ = {};
+    next_cloud_snapshot_ = {};
+    publishStatus("Display refresh rates updated without restarting acquisition");
+    emit commandCompleted("Display update", QString("Plots %1 Hz | 3D %2 Hz").arg(plot_hz).arg(cloud_hz));
+  }
+
   void captureSegmentationSnapshotRuntime() {
     if (processing_ == nullptr) {
       reject("Capture snapshot", "No processing service is configured");
@@ -623,11 +740,25 @@ class RuntimeWorker final : public QObject {
   void commandCompleted(QString command, QString message);
 
  private:
+  void adoptPolygonSettingsReadback() {
+    if (!connected_ || !config_.mcu.enabled || config_.mcu.scanner_type != ScannerType::Polygon) return;
+    // Like the Python tester, connection reads the MCU setting; it does not
+    // overwrite a measured phase with the profile's default delay.
+    const auto mcu = adapters_.mcu->status();
+    if (mcu.device.connected && mcu.requested_trigger_delay_us >= 1 && mcu.requested_trigger_delay_us <= 3739)
+      config_.mcu.polygon_delay_us = mcu.requested_trigger_delay_us;
+    if (mcu.device.connected) {
+      config_.mcu.polygon_y_amplitude_pm = mcu.y_amplitude_supported
+          ? std::optional<std::uint32_t>(mcu.requested_y_amplitude_pm) : std::nullopt;
+    }
+  }
+
   CancellationCheck cancellationCheck(std::uint64_t epoch) const {
     return [state = cancellation_epoch_, epoch] { return state->load() != epoch; };
   }
-  bool selectRuntimeAdapters(AcquisitionSource source, QString& error) {
-    if (session_ != nullptr && active_source_ == source) {
+  bool selectRuntimeAdapters(AcquisitionSource source, QString& error,
+                             ScannerType scanner = ScannerType::MemsMirror) {
+    if (session_ != nullptr && active_source_ == source && active_scanner_ == scanner) {
       return true;
     }
     if (acquisition_worker_ != nullptr) {
@@ -635,7 +766,7 @@ class RuntimeWorker final : public QObject {
       return false;
     }
     session_.reset();
-    adapters_ = dependencies_.adapters ? dependencies_.adapters(source) : createRuntimeAdapters(source);
+    adapters_ = dependencies_.adapters ? dependencies_.adapters(source) : createRuntimeAdapters(source, scanner);
     if (!adapters_) {
       error = "Runtime adapter factory could not create the selected source";
       return false;
@@ -643,6 +774,7 @@ class RuntimeWorker final : public QObject {
     session_ = std::make_unique<AcquisitionSession>(
         *adapters_.digitizer, *adapters_.edfa, *adapters_.mcu);
     active_source_ = source;
+    active_scanner_ = scanner;
     error.clear();
     return true;
   }
@@ -679,7 +811,7 @@ class RuntimeWorker final : public QObject {
       }
       connected_ = false;
     }
-    if (!selectRuntimeAdapters(config.runtime.acquisition_source, error)) {
+    if (!selectRuntimeAdapters(config.runtime.acquisition_source, error, config.mcu.scanner_type)) {
       return false;
     }
     processing_.reset();
@@ -695,6 +827,8 @@ class RuntimeWorker final : public QObject {
     }
 
     config_ = config;
+    next_plot_snapshot_ = {};
+    next_cloud_snapshot_ = {};
     config_revision_ = next_revision;
     processing_revision_ = next_revision;
     if (retain_mcu_waveform) {
@@ -713,6 +847,7 @@ class RuntimeWorker final : public QObject {
         return false;
       }
       connected_ = true;
+      adoptPolygonSettingsReadback();
       state_ = OperationState::Ready;
       startEdfaMonitor();
     }
@@ -759,6 +894,9 @@ class RuntimeWorker final : public QObject {
 
   void startEdfaMonitor() {
     stopEdfaMonitor();
+    if (connected_ && config_.mcu.enabled && config_.mcu.scanner_type == ScannerType::Polygon) {
+      scanner_timer_->start();
+    }
     if (!connected_ || adapters_.edfa == nullptr ||
         config_.edfa.mode != EdfaMode::Controlled) {
       return;
@@ -832,6 +970,7 @@ class RuntimeWorker final : public QObject {
   }
 
   void stopEdfaMonitor() {
+    if (scanner_timer_ != nullptr) scanner_timer_->stop();
     edfa_monitor_stop_.store(true);
     ++edfa_monitor_generation_;
     edfa_monitor_cv_.notify_all();
@@ -865,16 +1004,22 @@ class RuntimeWorker final : public QObject {
     }
   }
 
-  void publishSnapshots() {
-    if (processing_ == nullptr) {
+  void publishSnapshots(bool force = false) {
+    if (processing_ == nullptr || active_live_plot_index_ < 0) {
       return;
     }
+    const bool cloud = active_live_plot_index_ == 5;
+    auto& next_snapshot = cloud ? next_cloud_snapshot_ : next_plot_snapshot_;
+    const auto now = std::chrono::steady_clock::now();
+    if (!force && now < next_snapshot) return;
+    bool published = false;
     switch (active_live_plot_index_) {
       case 0: {
         const auto snapshot = processing_->snapshots().latestWaveform();
         if (snapshot != nullptr && snapshot != last_waveform_snapshot_) {
           last_waveform_snapshot_ = snapshot;
           emit waveformReady(snapshot);
+          published = true;
         }
         break;
       }
@@ -883,6 +1028,7 @@ class RuntimeWorker final : public QObject {
         if (snapshot != nullptr && snapshot != last_fft_snapshot_) {
           last_fft_snapshot_ = snapshot;
           emit fftReady(snapshot);
+          published = true;
         }
         break;
       }
@@ -892,6 +1038,7 @@ class RuntimeWorker final : public QObject {
         if (snapshot != nullptr && snapshot != last_scan_line_snapshot_) {
           last_scan_line_snapshot_ = snapshot;
           emit scanLineReady(snapshot);
+          published = true;
         }
         break;
       }
@@ -900,6 +1047,7 @@ class RuntimeWorker final : public QObject {
         if (snapshot != nullptr && snapshot != last_bscan_snapshot_) {
           last_bscan_snapshot_ = snapshot;
           emit bscanReady(snapshot);
+          published = true;
         }
         break;
       }
@@ -908,13 +1056,24 @@ class RuntimeWorker final : public QObject {
         if (snapshot != nullptr && snapshot != last_point_cloud_snapshot_) {
           last_point_cloud_snapshot_ = snapshot;
           emit pointCloudReady(snapshot);
+          published = true;
         }
         break;
       }
       default:
         break;
     }
-
+    if (!published) return;
+    const double rate = cloud ? std::clamp(config_.ui.point_cloud_update_hz, 1.0, 30.0)
+                              : std::clamp(config_.ui.plot_update_hz, 1.0, 60.0);
+    const auto period = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+        std::chrono::duration<double>(1.0 / rate));
+    if (force || next_snapshot == std::chrono::steady_clock::time_point{}) {
+      next_snapshot = now + period;
+    } else {
+      // Keep the original phase after a late tick; publish once and skip missed slots.
+      next_snapshot += period * ((now - next_snapshot) / period + 1);
+    }
   }
 
   StopResult stopRuntime(bool emergency, const QString& reason, bool error_state = false,
@@ -925,10 +1084,10 @@ class RuntimeWorker final : public QObject {
     if (ui_timer_ != nullptr) {
       ui_timer_->stop();
     }
-    acquisition_accepting_.store(false);
     if (acquisition_worker_ != nullptr) {
       acquisition_worker_->requestStop();
     }
+    acquisition_accepting_.store(false);
     state_ = OperationState::Stopping;
     active_operation_ = "HARDWARE";
     publishStatus("Stopping MCU trigger, digitizer, processing, storage, and EDFA...");
@@ -996,7 +1155,7 @@ class RuntimeWorker final : public QObject {
                           : QString("Stopped in %1 ms with error: %2")
                                 .arg(total_stop_timer.elapsed())
                                 .arg(qString(error)));
-    publishSnapshots();
+    publishSnapshots(true);
     publishStatus(error.empty() ? reason : qString(error));
     return result;
   }
@@ -1074,6 +1233,8 @@ class RuntimeWorker final : public QObject {
     status.recording = recording_;
     status.cuda_fft_active = configured_ && processing_ != nullptr &&
         config_.processing.fft_backend == FftBackendKind::Cuda;
+    status.plot_update_hz = config_.ui.plot_update_hz;
+    status.point_cloud_update_hz = config_.ui.point_cloud_update_hz;
     status.config_revision = config_revision_;
     status.processing_revision = processing_revision_;
     status.detail = detail;
@@ -1104,6 +1265,15 @@ class RuntimeWorker final : public QObject {
     status.mcu_ready = telemetry.mcu.device.ready;
     status.mcu_bypassed = !config_.mcu.enabled;
     status.mcu_scan_active = telemetry.mcu.scan_enabled;
+    status.mcu_trigger_delay_us = telemetry.mcu.trigger_delay_us;
+    status.mcu_requested_trigger_delay_us = telemetry.mcu.requested_trigger_delay_us;
+    status.mcu_trigger_delay_pending = telemetry.mcu.trigger_delay_pending;
+    status.mcu_y_amplitude_supported = telemetry.mcu.y_amplitude_supported;
+    status.mcu_y_amplitude_pm = telemetry.mcu.y_amplitude_pm;
+    status.mcu_requested_y_amplitude_pm = telemetry.mcu.requested_y_amplitude_pm;
+    status.mcu_y_amplitude_max_pm = telemetry.mcu.y_amplitude_max_pm;
+    status.mcu_y_amplitude_pending = telemetry.mcu.y_amplitude_pending;
+    status.mcu_sos_per_slot = telemetry.mcu.sos_per_slot;
     status.mcu_waveform_loaded = telemetry.mcu.device.ready && telemetry.mcu.waveform_points > 0U &&
         mcu_waveform_revision_ == config_revision_;
     status.mcu_waveform_points = telemetry.mcu.waveform_points;
@@ -1112,6 +1282,10 @@ class RuntimeWorker final : public QObject {
     status.mcu_frame_time_ms = telemetry.mcu.waveform_points == 0U || !(config_.scan.scanner_sample_rate_hz > 0.0)
         ? 0.0
         : static_cast<double>(telemetry.mcu.waveform_points) * 1000.0 / config_.scan.scanner_sample_rate_hz;
+    if (config_.mcu.scanner_type == ScannerType::Polygon) {
+      status.mcu_frame_time_ms = telemetry.mcu.frame_time_ms > 0.0
+          ? telemetry.mcu.frame_time_ms : derivedMcuFrameTimeMs(config_);
+    }
     status.frames_received = telemetry.digitizer.frames_received;
     status.dma_buffers_received = telemetry.digitizer.dma_buffers_received;
     status.dma_buffer_drops = telemetry.digitizer.dma_buffer_drops;
@@ -1196,7 +1370,10 @@ class RuntimeWorker final : public QObject {
   RuntimeDependencies dependencies_;
   std::shared_ptr<std::atomic_uint64_t> cancellation_epoch_;
   QTimer* ui_timer_ = nullptr;
+  QTimer* scanner_timer_ = nullptr;
   QElapsedTimer status_publish_timer_;
+  std::chrono::steady_clock::time_point next_plot_snapshot_{};
+  std::chrono::steady_clock::time_point next_cloud_snapshot_{};
   RuntimeAdapters adapters_;
   std::unique_ptr<AcquisitionSession> session_;
   std::unique_ptr<ContinuousAcquisitionWorker> acquisition_worker_;
@@ -1218,6 +1395,7 @@ class RuntimeWorker final : public QObject {
   BScanSnapshotPtr last_bscan_snapshot_;
   PointCloudSnapshotPtr last_point_cloud_snapshot_;
   AcquisitionSource active_source_ = AcquisitionSource::Simulator;
+  ScannerType active_scanner_ = ScannerType::MemsMirror;
   ContinuousAcquisitionStatus acquisition_status_;
   bool configured_ = false;
   bool connected_ = false;
@@ -1409,11 +1587,19 @@ void ApplicationController::startSystem() {
 
 void ApplicationController::stopSystem() {
   ++*cancellation_epoch_;
-  QMetaObject::invokeMethod(worker_, &RuntimeWorker::stopRuntimeCommand, Qt::QueuedConnection);
+  const auto requested_at = std::chrono::steady_clock::now();
+  emit stopRequested();
+  QMetaObject::invokeMethod(worker_, [worker = worker_, requested_at] {
+    worker->logMessage("INFO", "Stop", QString("Stop request waited %1 ms for the runtime worker")
+        .arg(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - requested_at).count()));
+    worker->stopRuntimeCommand();
+  }, Qt::QueuedConnection);
 }
 
 void ApplicationController::emergencyStop() {
   ++*cancellation_epoch_;
+  emit stopRequested();
   QMetaObject::invokeMethod(worker_, &RuntimeWorker::emergencyStopRuntime, Qt::QueuedConnection);
 }
 
@@ -1453,6 +1639,28 @@ void ApplicationController::uploadMcuWaveform() {
 
 void ApplicationController::captureSegmentationSnapshot() {
   QMetaObject::invokeMethod(worker_, &RuntimeWorker::captureSegmentationSnapshotRuntime, Qt::QueuedConnection);
+}
+
+void ApplicationController::clearScannerFault() {
+  QMetaObject::invokeMethod(worker_, &RuntimeWorker::clearScannerFaultRuntime, Qt::QueuedConnection);
+}
+
+void ApplicationController::setScannerTriggerDelay(std::uint32_t delay_us) {
+  QMetaObject::invokeMethod(worker_, [worker = worker_, delay_us] {
+    worker->setScannerTriggerDelayRuntime(delay_us);
+  }, Qt::QueuedConnection);
+}
+
+void ApplicationController::setScannerYAmplitude(std::uint32_t amplitude_pm) {
+  QMetaObject::invokeMethod(worker_, [worker = worker_, amplitude_pm] {
+    worker->setScannerYAmplitudeRuntime(amplitude_pm);
+  }, Qt::QueuedConnection);
+}
+
+void ApplicationController::setDisplayUpdateRates(double plot_hz, double cloud_hz) {
+  QMetaObject::invokeMethod(worker_, [worker = worker_, plot_hz, cloud_hz] {
+    worker->setDisplayUpdateRatesRuntime(plot_hz, cloud_hz);
+  }, Qt::QueuedConnection);
 }
 
 }  // namespace fmcw

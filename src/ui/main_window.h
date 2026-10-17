@@ -9,6 +9,9 @@
 #include <QElapsedTimer>
 #include <QList>
 #include <QStringList>
+#include <deque>
+#include <optional>
+#include <utility>
 
 class QApplication;
 class QCheckBox;
@@ -69,12 +72,17 @@ class MainWindow final : public QMainWindow {
   void updateEdfaStatusDisplay();
   void updateRuntimeSourceControls();
   void updateMcuWaveformControls();
+  bool onlyPolygonSettingsChanged() const;
+  bool scannerCommandPending() const { return pending_polygon_delay_ || pending_polygon_y_amplitude_; }
+  void adoptPolygonSettingsReadback();
   void updateMcuUploadProgress(McuUploadProgress progress);
   void updateMcuStatusDisplay();
   void updateControlAvailability();
   void updateDerivedAcquisitionLabels();
   void updatePeakBinLimits();
   void updateLivePlotSubscription();
+  void updatePlotControls();
+  void applyDisplayPreferences(bool notify_runtime = true, bool reset_line_widths = false);
   void updateLiveDisplayDiagnostics();
   bool isLivePlotActive(int plot_index) const;
   void updateSelectedAScanStatus(std::uint32_t record_index,
@@ -97,15 +105,21 @@ class MainWindow final : public QMainWindow {
   ApplicationController* controller_ = nullptr;
   SystemConfig config_;
   SystemConfig controls_config_;
+  // Apply/Connect ACKs acknowledge the submitted snapshot, not later UI edits.
+  std::deque<std::pair<QString, SystemConfig>> setup_requests_;
   RuntimeStatus runtime_status_;
   bool config_dirty_ = false;
   bool restart_dirty_ = false;
   bool loading_controls_ = false;
   bool freeze_live_ = false;
   bool mcu_uploading_ = false;
+  bool stop_request_pending_ = false;
+  std::optional<std::uint32_t> pending_polygon_delay_;
+  std::optional<std::uint32_t> pending_polygon_y_amplitude_;
   McuUploadProgress mcu_upload_progress_state_;
   QElapsedTimer mcu_upload_elapsed_timer_;
   QElapsedTimer stop_stage_elapsed_timer_;
+  QElapsedTimer stop_total_elapsed_timer_;
   QStringList log_entries_;
   QString displayed_stop_stage_;
 
@@ -138,6 +152,10 @@ class MainWindow final : public QMainWindow {
 
   QTabWidget* live_tabs_ = nullptr;
   QToolButton* freeze_button_ = nullptr;
+  QDoubleSpinBox* plot_refresh_ = nullptr;
+  QDoubleSpinBox* plot_line_width_ = nullptr;
+  double plot_display_hz_ = 10.0;
+  double cloud_display_hz_ = 10.0;
   QSpinBox* selected_a_scan_ = nullptr;
   QSlider* selected_a_scan_slider_ = nullptr;
   QLabel* selected_a_scan_status_ = nullptr;
@@ -151,7 +169,6 @@ class MainWindow final : public QMainWindow {
   PointCloudWidget* point_cloud_plot_ = nullptr;
   QLabel* point_cloud_status_ = nullptr;
   QComboBox* point_cloud_color_mode_ = nullptr;
-  QElapsedTimer point_cloud_update_timer_;
   SegmentationPlotWidget* segmentation_plot_ = nullptr;
   QLabel* segmentation_state_ = nullptr;
 
@@ -211,7 +228,16 @@ class MainWindow final : public QMainWindow {
   QLabel* mcu_frame_time_ = nullptr;
   QLabel* frame_sync_state_ = nullptr;
   QCheckBox* bidirectional_ = nullptr;
-  QCheckBox* mcu_enabled_ = nullptr;
+  QComboBox* scanner_type_ = nullptr;
+  QSpinBox* polygon_delay_ = nullptr;
+  QPushButton* polygon_delay_send_ = nullptr;
+  QLabel* polygon_delay_status_ = nullptr;
+  QDoubleSpinBox* polygon_y_amplitude_ = nullptr;
+  QPushButton* polygon_y_amplitude_send_ = nullptr;
+  QLabel* polygon_y_amplitude_status_ = nullptr;
+  QPushButton* scanner_clear_fault_ = nullptr;
+  QList<QWidget*> mems_controls_;
+  QList<QWidget*> polygon_controls_;
   QComboBox* mcu_port_ = nullptr;
   QToolButton* mcu_port_refresh_ = nullptr;
   QComboBox* mcu_waveform_source_ = nullptr;

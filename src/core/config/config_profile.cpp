@@ -261,6 +261,7 @@ ConfigDocument ConfigProfileCodec::encode(const SystemConfig& config) {
 
   document.setNumber("ui.plot_update_hz", config.ui.plot_update_hz);
   document.setNumber("ui.point_cloud_update_hz", config.ui.point_cloud_update_hz);
+  document.setNumber("ui.plot_line_width", config.ui.plot_line_width);
   document.setBoolean("ui.segment_overlay", config.ui.segment_overlay);
   document.setString("ui.color_map", config.ui.color_map);
   document.setString("ui.last_profile", config.ui.last_profile);
@@ -275,6 +276,10 @@ ConfigDocument ConfigProfileCodec::encode(const SystemConfig& config) {
   document.setNumber("calibration.y_angle_offset_deg", config.calibration.y_angle_offset_deg);
 
   document.setBoolean("mcu.enabled", config.mcu.enabled);
+  document.setString("mcu.scanner_type", toString(config.mcu.scanner_type));
+  setUnsigned(document, "mcu.polygon_delay_us", config.mcu.polygon_delay_us);
+  if (config.mcu.polygon_y_amplitude_pm)
+    setUnsigned(document, "mcu.polygon_y_amplitude_pm", *config.mcu.polygon_y_amplitude_pm);
   document.setString("mcu.port", config.mcu.port);
   document.setString("mcu.waveform_source", toString(config.mcu.waveform_source));
   document.setString("mcu.waveform_file", config.mcu.waveform_file);
@@ -412,6 +417,7 @@ bool ConfigProfileCodec::decode(const ConfigDocument& document, SystemConfig& co
 
   readNumber(document, "ui.plot_update_hz", config.ui.plot_update_hz, issues, source);
   readNumber(document, "ui.point_cloud_update_hz", config.ui.point_cloud_update_hz, issues, source);
+  readNumber(document, "ui.plot_line_width", config.ui.plot_line_width, issues, source);
   readBool(document, "ui.segment_overlay", config.ui.segment_overlay, issues, source);
   readString(document, "ui.color_map", config.ui.color_map, issues, source);
   readString(document, "ui.last_profile", config.ui.last_profile, issues, source);
@@ -426,6 +432,14 @@ bool ConfigProfileCodec::decode(const ConfigDocument& document, SystemConfig& co
   readNumber(document, "calibration.y_angle_offset_deg", config.calibration.y_angle_offset_deg, issues, source);
 
   readBool(document, "mcu.enabled", config.mcu.enabled, issues, source);
+  readEnum(document, "mcu.scanner_type", config.mcu.scanner_type, issues, source);
+  readInteger(document, "mcu.polygon_delay_us", config.mcu.polygon_delay_us, issues, source);
+  config.mcu.polygon_y_amplitude_pm.reset();
+  if (document.contains("mcu.polygon_y_amplitude_pm")) {
+    std::uint32_t amplitude = 0;
+    readInteger(document, "mcu.polygon_y_amplitude_pm", amplitude, issues, source);
+    config.mcu.polygon_y_amplitude_pm = amplitude;
+  }
   readString(document, "mcu.port", config.mcu.port, issues, source);
   readEnum(document, "mcu.waveform_source", config.mcu.waveform_source, issues, source);
   readString(document, "mcu.waveform_file", config.mcu.waveform_file, issues, source);
@@ -451,7 +465,7 @@ ConfigLoadResult ConfigProfileCodec::decodeYaml(std::string_view yaml, std::stri
   }
 
   for (const auto& entry : overrides.values()) {
-    if (!result.merged_document.contains(entry.first)) {
+    if (!result.merged_document.contains(entry.first) && entry.first != "mcu.polygon_y_amplitude_pm") {
       addIssue(result.issues, source, entry.first, "Unknown configuration key");
     }
   }
@@ -483,7 +497,7 @@ ConfigLoadResult ConfigProfileCodec::loadLayered(const std::vector<std::filesyst
       continue;
     }
     for (const auto& entry : layer.values()) {
-      if (!result.merged_document.contains(entry.first)) {
+      if (!result.merged_document.contains(entry.first) && entry.first != "mcu.polygon_y_amplitude_pm") {
         addIssue(result.issues, path.string(), entry.first, "Unknown configuration key");
       }
     }

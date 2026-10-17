@@ -180,12 +180,14 @@ Peak Analysis 탭은 FFT spectrum을 다시 그리지 않는다. 다음 두 plot
 - Qt runtime은 현재 보이는 Live tab 한 개만 GUI thread로 전달한다. 숨은 Time Domain, FFT, Peak, Distance, B-scan, 3D tab은 GUI thread 전달, snapshot binding, repaint를 수행하지 않는다. 표시 중인 line plot도 immutable snapshot vector를 공유하며 Qt container로 전체 복사하지 않는다.
 - dense Time Domain trace는 원본 snapshot을 변경하지 않고 화면 가로 픽셀별 min/max 수직선을 batch draw하여 narrow peak와 노이즈 범위를 보존한다. FFT trace는 표시 bin만 integer polyline으로 batch draw하며 live trace에는 antialiasing을 적용하지 않는다.
 - Live View는 1초 집계로 DMA 생성 Hz, GUI 전달 Hz, 실제 data paint Hz, 표시에서 생략된 DMA sequence, paint 전에 합쳐진 GUI update, set/paint p95와 paint max를 보여준다. 이 값은 display 진단이며 acquisition drop과 구분한다.
-- Windows 기본 plot 갱신은 최대 60 Hz, Jetson은 기본 30 Hz로 제한하고 숫자와 상태 telemetry 갱신은 10 Hz로 분리한다. 정지/오류 플래그는 plot cadence에서 가볍게 확인하되 percentile 등 상태 집계는 10 Hz에서만 수행하며, acquisition 및 signal-processing cadence와 독립적이어야 한다.
+- 2D `Refresh`는 Windows·Jetson 모두 기본 10 Hz이며 1~60 Hz에서 선택한다. 3D는 별도 1~30 Hz 설정으로 코드·Windows 기본 10 Hz, Jetson 플랫폼 기본 8 Hz다. 숫자와 상태 telemetry 갱신은 10 Hz로 분리한다. 정지/오류 플래그는 plot cadence에서 가볍게 확인하되 percentile 등 상태 집계는 10 Hz에서만 수행하며, acquisition 및 signal-processing cadence와 독립적이어야 한다.
 - Peak Analysis와 Distance/Velocity는 scan line 완료 시 publish한다. B-scan은 모든 line이 채워진 complete raster frame에서만 publish한다.
 - B-scan은 `X Pixel x B Scan` forward-depth (`point.x`) heatmap으로 표시한다.
 - B-scan과 3D point cloud는 partial line을 표시하지 않고 모든 B-scan line이 완료된 raster frame만 교체한다. 다음 frame 수집 중에는 직전 complete frame을 유지한다.
 - freeze는 acquisition/processing/storage를 멈추지 않고 화면 snapshot만 고정한다.
-- auto/manual range, cursor readout, plot save를 공통 plot toolbar로 제공한다.
+- 모든 2D 선 그래프와 heatmap은 오른쪽 위 설정 톱니바퀴와 우클릭 메뉴(`Settings`, `Lock current`, `Auto`)를 제공한다. 선 그래프 대화상자는 Y축 자동 범위·최소·최대값·선 굵기를 함께 편집한다. Peak Analysis 위쪽 Peak Index와 아래쪽 Peak Value는 각각 독립적인 설정·범위·선 굵기를 가진다. B-scan에는 거리값의 색상 범위만 설정하며 선 굵기 항목은 없다. OK는 편집값을 함께 적용하고 Cancel은 기존 상태를 유지한다.
+- 상단 Refresh는 2D/3D 범주별 갱신 속도를 정한다. `All lines`는 공통 선 굵기를 1~5 px(기본 2 px)로 지정하며 각 그래프에서 따로 조정할 수 있다. Refresh와 선 굵기는 Apply Setup 없이 반영되고 acquisition·FFT·저장 데이터를 바꾸지 않는다. Refresh와 공통 선 굵기 `ui.plot_line_width`는 profile에 저장한다.
+- 그래프별 범위와 선 굵기는 현재 창에서 유지하는 표시 상태다. Lock current는 현재 표시 범위를 고정한다. 새 데이터·탭 전환·STOP/START·Refresh 변경·Setup 적용 완료는 이를 초기화하지 않는다. Auto는 해당 그래프의 범위를 자동으로 되돌린다. All lines 변경이나 profile Load는 개별 선 굵기를 공통 기본값으로 맞춘다. 개별 범위·굵기는 profile에 저장하지 않고 창 종료 시 사라진다. 3D Fit View와 전용 controls는 기존 동작을 유지한다.
 - 3D는 Qt/OpenGL-backed point renderer를 사용하고 acquisition과 독립 rate로 갱신한다. 좌표계는 `X forward, Y left, Z up`으로 고정하고 축 표시를 끄고 켤 수 있다.
 - 3D spatial bounds는 새 session의 첫 complete frame에서 한 번 맞춘 뒤 고정하고, 사용자가 Fit View를 실행할 때만 다시 계산한다. 물체 거리 변화만으로 view center/scale이 움직여서는 안 된다.
 - 3D 격자는 원점 기준 XY 바닥면에 선택한 미터 간격(기본 1 m)으로 표시한다. Fit View와 줌으로 간격을 재정의하지 않는다. 줌은 카메라 이동 대신 투영 배율을 조절하고, 1e-6~1e6의 수치 보호 범위에서 동작한다. [사용 안내](../guides/point_cloud_view_ko.md)를 참고한다.
@@ -235,6 +237,12 @@ Phase 6가 구현해야 하는 항목:
 - simulator fault injection과 diagnostics export
 
 ## 12. Acceptance Criteria
+
+- 시작 시 KOPTI 로고 로딩창을 먼저 표시하고 SDK 조회를 별도 thread에서 수행한다. 최초 FFT·수집 buffer 설정 결과가 나온 뒤 메인 화면을 연다. 시작 조회는 스캐너·광출력을 켜지 않는다.
+- STOP 클릭 직후 요청 대기 상태를 표시한다. 이전 수집 상태 알림이 늦게 도착해도 정지 완료 전에는 START·설정 버튼을 다시 열지 않는다.
+- STOP 중에는 요청 대기 시간과 MCU/ADC·수집 worker·FFT·저장 단계 시간을 구분한다. GUI 경과 시간 표시는 장치 응답 대기 중에도 계속 갱신한다.
+- 정지 요청과 DMA 완료가 겹쳤을 때 뒤늦은 배치를 소비자에 전달하거나 정상 취소를 수집 오류로 보고하지 않는다. 실제 장치 정지 확인과 저장 오류는 계속 별도로 판정한다.
+- ADC의 SDK 수신 대기와 중단 API를 직렬화하고, 모든 DMA 버퍼를 소비자가 보유한 상태에서도 STOP이 장치 잠금을 얻을 수 있어야 한다. SDK 초기화 자체는 보드를 리셋하며 시스템 전체 지연을 일으킬 수 있으므로, GUI의 별도 thread만으로 포인터 응답까지 보장하지 않는다. [Alazar 초기화·정지 규약](../hardware/device_protocols.md#alazar-초기화와-dma-정지)을 참고한다.
 
 - 사용자는 한 개의 global START/STOP만으로 digitizer와 scanner session을 운용할 수 있다.
 - digitizer가 arm되기 전에 MCU trigger가 시작되지 않는다.

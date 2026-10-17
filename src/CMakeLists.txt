@@ -39,6 +39,8 @@ set(FMCW_CORE_SOURCES
   drivers/edfa/edfa_serial_controller.cpp
   drivers/mcu/mcu_protocol.cpp
   drivers/mcu/mcu_serial_controller.cpp
+  drivers/mcu/polygon_mcu_protocol.cpp
+  drivers/mcu/polygon_mcu_serial_controller.cpp
   drivers/replay/replay_digitizer.cpp
   drivers/runtime_adapter_factory.cpp
   drivers/serial/serial_transport.cpp
@@ -258,6 +260,8 @@ if(FMCW_BUILD_QT_APPS)
 
   # Keep the existing target name; source folders separate orchestration from UI.
   add_library(fmcw_qt_common STATIC
+    application/startup_coordinator.cpp
+    application/startup_coordinator.h
     application/application_controller.cpp
     application/application_controller.h
     ui/main_window.cpp
@@ -268,6 +272,7 @@ if(FMCW_BUILD_QT_APPS)
     ui/point_cloud/point_cloud_grid.h
     ui/plots/plot_widgets.cpp
     ui/plots/plot_widgets.h
+    ui/resources/branding.qrc
     application/replay_setup_loader.cpp
     application/replay_setup_loader.h
   )
@@ -292,6 +297,12 @@ if(FMCW_BUILD_QT_APPS)
     add_executable(fmcw_lidar_windows WIN32 apps/windows/main.cpp)
     target_link_libraries(fmcw_lidar_windows PRIVATE fmcw_qt_common)
     target_compile_definitions(fmcw_lidar_windows PRIVATE FMCW_PLATFORM_NAME="Windows")
+    if(MSVC AND FMCW_HAS_ALAZAR_SDK)
+      # Let the splash appear before ATSApi initializes. StartupCoordinator then
+      # loads it in its startup worker before opening the main window.
+      target_link_options(fmcw_lidar_windows PRIVATE /DELAYLOAD:ATSApi.dll)
+      target_link_libraries(fmcw_lidar_windows PRIVATE delayimp)
+    endif()
     foreach(_runtime_dll IN ITEMS
         "${FMCW_FFTW_RUNTIME_DLL}"
         "${FMCW_CUFFT_RUNTIME_DLL}")

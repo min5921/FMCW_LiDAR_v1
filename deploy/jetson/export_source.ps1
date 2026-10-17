@@ -72,11 +72,26 @@ $directories = @(
 foreach ($file in $files) {
     Copy-Item -LiteralPath (Join-Path $repositoryRoot $file) -Destination $destinationPath
 }
+function Copy-SourceTree([string]$sourcePath, [string]$targetPath) {
+    New-Item -ItemType Directory -Path $targetPath -Force | Out-Null
+    foreach ($item in Get-ChildItem -LiteralPath $sourcePath -Force) {
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            throw "Cannot export a reparse point: $($item.FullName)"
+        }
+        if ($item.PSIsContainer) {
+            # Skip local output trees before entering them; never copy MCU build caches.
+            if ($item.Name -in @("Debug", "Release", "build", "__pycache__")) { continue }
+            Copy-SourceTree $item.FullName (Join-Path $targetPath $item.Name)
+        } elseif ($item.Name -ne "language.settings.xml" -and $item.Extension -ne ".pyc") {
+            Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $targetPath $item.Name)
+        }
+    }
+}
 foreach ($directory in $directories) {
     $source = Join-Path $repositoryRoot $directory
     $target = Join-Path $destinationPath $directory
     New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
-    Copy-Item -LiteralPath $source -Destination $target -Recurse
+    Copy-SourceTree $source $target
 }
 Copy-Item -LiteralPath (Join-Path $repositoryRoot "deploy\build_manifest.cmake") -Destination (Join-Path $destinationPath "deploy")
 
@@ -85,7 +100,7 @@ Copy-Item -LiteralPath (Join-Path $repositoryRoot "deploy\build_manifest.cmake")
 $firmwareTarget = Join-Path $destinationPath "src\firmware"
 if (Test-Path -LiteralPath $firmwareTarget) {
     Get-ChildItem -LiteralPath $firmwareTarget -Recurse -Directory |
-        Where-Object { $_.Name -in @("Debug", "Release") } |
+        Where-Object { $_.Name -in @("Debug", "Release", "build") } |
         Sort-Object { $_.FullName.Length } -Descending |
         ForEach-Object {
             $cleanupPath = [System.IO.Path]::GetFullPath($_.FullName)

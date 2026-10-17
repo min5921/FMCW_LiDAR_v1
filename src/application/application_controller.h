@@ -40,6 +40,8 @@ struct RuntimeStatus {
   bool running = false;
   bool recording = false;
   bool cuda_fft_active = false;
+  double plot_update_hz = 0.0;
+  double point_cloud_update_hz = 0.0;
   bool digitizer_ready = false;
   bool edfa_ready = false;
   bool edfa_bypassed = true;
@@ -55,6 +57,15 @@ struct RuntimeStatus {
   bool mcu_scan_active = false;
   bool mcu_waveform_loaded = false;
   std::uint32_t mcu_waveform_points = 0;
+  std::uint32_t mcu_trigger_delay_us = 0;
+  std::uint32_t mcu_requested_trigger_delay_us = 0;
+  bool mcu_trigger_delay_pending = false;
+  bool mcu_y_amplitude_supported = false;
+  std::uint32_t mcu_y_amplitude_pm = 0;
+  std::uint32_t mcu_requested_y_amplitude_pm = 0;
+  std::uint32_t mcu_y_amplitude_max_pm = 0;
+  bool mcu_y_amplitude_pending = false;
+  std::uint32_t mcu_sos_per_slot = 1;
   double mcu_frame_time_ms = 0.0;
   std::uint64_t acquisition_batches_delivered = 0;
   std::uint64_t dma_buffers_received = 0;
@@ -147,10 +158,15 @@ class ApplicationController final : public QObject {
   void setLivePlotIndex(int plot_index);
   void setEdfaOutput(bool enabled);
   void uploadMcuWaveform();
+  void clearScannerFault();
+  void setScannerTriggerDelay(std::uint32_t delay_us);
+  void setScannerYAmplitude(std::uint32_t amplitude_pm);
+  void setDisplayUpdateRates(double plot_hz, double cloud_hz);
   void captureSegmentationSnapshot();
   UiDispatchMetrics takeUiDispatchMetrics();
 
  signals:
+  void stopRequested();
   void statusChanged(fmcw::RuntimeStatus status);
   void waveformReady(fmcw::WaveformSnapshotPtr snapshot);
   void fftReady(fmcw::FftSnapshotPtr snapshot);

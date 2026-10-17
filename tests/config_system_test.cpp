@@ -39,6 +39,9 @@ void testDefaultsAndRoundTrip() {
   expect(!validation.hasErrors(), "code defaults pass validation");
   expect(!validation.hasWarnings(),
          "digitizer record length is the single full-period length and needs no duplicate warning");
+  expect(defaults.ui.plot_update_hz == 10.0 && defaults.ui.point_cloud_update_hz == 10.0 &&
+             defaults.ui.plot_line_width == 2.0,
+         "live display defaults are 10 Hz with a two-pixel trace");
 
   const auto yaml = fmcw::ConfigProfileCodec::toYaml(defaults);
   expect(yaml.find("chirp_period_samples: 4096") != std::string::npos,
@@ -233,7 +236,8 @@ void testStrictYamlAndLayering() {
       source_root / "config" / "calibration" / "default.yaml",
   });
   expect(jetson.ok(), "Jetson platform layer loads");
-  expect(jetson.config.ui.plot_update_hz == 30.0, "Jetson UI rate override is applied");
+  expect(jetson.config.ui.plot_update_hz == 10.0 && jetson.config.ui.point_cloud_update_hz == 8.0,
+         "Jetson retains its 8 Hz cloud rate and uses the 10 Hz 2D default");
   const auto jetson_validation = fmcw::ConfigValidator::validate(jetson.config);
   expect(!jetson_validation.hasErrors(), "Jetson platform profile passes validation");
   expect(!jetson_validation.hasWarnings(),
@@ -288,9 +292,140 @@ void testPresentationAndChangePolicy() {
          "peak threshold applies at runtime");
   expect(fmcw::policyFor("processing.peak_search_end_bin").change_policy == fmcw::ChangePolicy::Runtime,
          "peak search range applies at runtime");
+  expect(fmcw::policyFor("ui.plot_line_width").presentation == fmcw::FieldPresentation::Primary &&
+             fmcw::policyFor("ui.plot_line_width").change_policy == fmcw::ChangePolicy::Runtime,
+         "trace width is a primary display control that can change while running");
   expect(fmcw::policyFor("chirp_segmentation.up_segment.start_sample").change_policy ==
              fmcw::ChangePolicy::PreviewOnly,
          "segment boundary applies only during preview");
+}
+
+void testLiveDisplayProfileAndValidation() {
+  fmcw::SystemConfig requested;
+  requested.ui.plot_update_hz = 24.0;
+  requested.ui.point_cloud_update_hz = 7.0;
+  requested.ui.plot_line_width = 3.5;
+  const auto encoded = fmcw::ConfigProfileCodec::encode(requested);
+  const auto decoded = fmcw::ConfigProfileCodec::decodeYaml(encoded.toYaml(), "display-round-trip");
+  expect(decoded.ok() && decoded.config.ui.plot_update_hz == 24.0 &&
+             decoded.config.ui.point_cloud_update_hz == 7.0 &&
+             decoded.config.ui.plot_line_width == 3.5,
+         "profiles preserve independent refresh rates and a fractional trace width");
+
+  fmcw::ConfigDocument older_profile;
+  for (const auto& entry : encoded.values()) {
+    if (entry.first != "ui.plot_line_width") {
+      older_profile.setScalar(entry.first, entry.second);
+    }
+  }
+  const auto legacy = fmcw::ConfigProfileCodec::decodeYaml(older_profile.toYaml(), "display-legacy");
+  expect(legacy.ok() && legacy.config.ui.plot_line_width == 2.0 &&
+             legacy.config.ui.plot_update_hz == 24.0 && legacy.config.ui.point_cloud_update_hz == 7.0,
+         "an older profile without trace width gains the default without replacing its refresh rates");
+
+  struct DisplayRange {
+    double fmcw::UiConfig::*member;
+    const char* path;
+    double maximum;
+  };
+  const DisplayRange ranges[] = {
+      {&fmcw::UiConfig::plot_update_hz, "ui.plot_update_hz", 60.0},
+      {&fmcw::UiConfig::point_cloud_update_hz, "ui.point_cloud_update_hz", 30.0},
+      {&fmcw::UiConfig::plot_line_width, "ui.plot_line_width", 5.0},
+  };
+  for (const auto& range : ranges) {
+    for (const double valid : {1.0, range.maximum}) {
+      fmcw::SystemConfig config;
+      config.ui.*(range.member) = valid;
+      expect(!fmcw::ConfigValidator::validate(config).hasErrors(),
+             std::string(range.path) + " accepts both supported boundaries");
+    }
+    for (const double invalid : {0.5, range.maximum + 0.25,
+                                std::numeric_limits<double>::quiet_NaN(),
+                                std::numeric_limits<double>::infinity()}) {
+      fmcw::SystemConfig config;
+      config.ui.*(range.member) = invalid;
+      expect(hasIssue(fmcw::ConfigValidator::validate(config), fmcw::ValidationSeverity::Error, range.path),
+             std::string(range.path) + " rejects unsupported and non-finite display settings");
+    }
+  }
+}
+
+void testPolygonYAmplitudeProfile() {
+  auto config = fmcw::makeAts9371QualificationSimulatorConfig();
+  const auto legacy = fmcw::ConfigProfileCodec::decodeYaml(fmcw::ConfigProfileCodec::toYaml(config));
+  expect(legacy.ok() && !legacy.config.mcu.polygon_y_amplitude_pm,
+         "Profiles without YAMP must not assume that the MCU supports a range command");
+  config.mcu.enabled = true; config.mcu.scanner_type = fmcw::ScannerType::Polygon; config.mcu.port = "TEST_UART";
+  config.scan.y_line_count = config.digitizer.b_scan_count = 24;
+  for (const auto amplitude : {0U, 300U, 1000U}) {
+    config.mcu.polygon_y_amplitude_pm = amplitude;
+    const auto loaded = fmcw::ConfigProfileCodec::decodeYaml(fmcw::ConfigProfileCodec::toYaml(config));
+    expect(loaded.ok() && loaded.config.mcu.polygon_y_amplitude_pm == amplitude &&
+           !fmcw::ConfigValidator::validate(loaded.config).hasErrors(),
+           "YAMP profile values, including zero, must round-trip as integer thousandths");
+  }
+  config.mcu.polygon_y_amplitude_pm = 1001;
+  expect(fmcw::ConfigValidator::validate(config).hasErrors(), "YAMP profile must reject values above 1.000");
+  expect(fmcw::policyFor("mcu.polygon_y_amplitude_pm").change_policy == fmcw::ChangePolicy::Runtime,
+         "Y range is a live MCU command rather than an ADC restart setting");
+}
+
+void testPolygonDelayAndAcquisitionSettingsAreIndependent() {
+  fmcw::SystemConfig config;
+  config.digitizer.records_per_buffer = config.digitizer.a_scan_count = config.scan.x_pixel_count = 798;
+  config.digitizer.sample_point = config.digitizer.post_trigger_samples = 4992;
+  config.digitizer.sample_rate_hz = 1.0e9;
+  config.laser.sweep_rate_hz = 200000.0;
+  config.mcu.polygon_delay_us = 3300;
+  config.mcu.enabled = true;
+  config.mcu.scanner_type = fmcw::ScannerType::Polygon;
+  config.mcu.port = "COM4";
+  config.scan.y_line_count = config.digitizer.b_scan_count = 24;
+  expect(!fmcw::ConfigValidator::validate(config).hasErrors(),
+         "The measured LabVIEW setup of 798 records and a 3300 us optical phase delay is accepted");
+  expect(config.digitizer.records_per_buffer == 798 && config.digitizer.a_scan_count == 798 &&
+             config.scan.x_pixel_count == 798 && config.mcu.polygon_delay_us == 3300,
+         "Validation preserves the requested acquisition count and optical phase delay");
+
+  const auto baseline = config;
+  for (const std::uint32_t records : {2U, 798U, 15000U}) {
+    config = baseline;
+    config.digitizer.records_per_buffer = config.digitizer.a_scan_count = config.scan.x_pixel_count = records;
+    for (const std::uint32_t delay : {1U, 3739U}) {
+      config.mcu.polygon_delay_us = delay;
+      expect(!fmcw::ConfigValidator::validate(config).hasErrors(),
+             "Both MCU delay endpoints remain valid independently of the requested DMA record count");
+      expect(config.digitizer.records_per_buffer == records,
+             "Changing the Polygon delay never reduces the DMA record count");
+    }
+    for (const std::uint32_t delay : {0U, 3740U}) {
+      config.mcu.polygon_delay_us = delay;
+      const auto rejected = fmcw::ConfigValidator::validate(config);
+      expect(hasIssue(rejected, fmcw::ValidationSeverity::Error, "mcu.polygon_delay_us") &&
+                 !hasIssue(rejected, fmcw::ValidationSeverity::Error, "digitizer.records_per_buffer"),
+             "An out-of-range MCU delay is rejected as a delay error without imposing a DMA length limit");
+    }
+  }
+
+  config = baseline;
+  config.laser.sweep_rate_hz = 1.0e9;
+  expect(!fmcw::ConfigValidator::validate(config).hasErrors(),
+         "A positive laser distance-conversion rate does not impose a Polygon acquisition budget");
+  auto invalid = baseline;
+  invalid.digitizer.sample_rate_hz = 750.0e6;
+  expect(hasIssue(fmcw::ConfigValidator::validate(invalid), fmcw::ValidationSeverity::Error,
+                  "digitizer.sample_rate_hz"),
+         "Polygon mode still enforces the general ADC board sampling-rate capabilities");
+  invalid = baseline;
+  invalid.digitizer.sample_point = 0;
+  expect(hasIssue(fmcw::ConfigValidator::validate(invalid), fmcw::ValidationSeverity::Error,
+                  "digitizer.sample_point"),
+         "Polygon mode still rejects a zero ADC record length");
+  invalid = baseline;
+  invalid.laser.sweep_rate_hz = 0.0;
+  expect(hasIssue(fmcw::ConfigValidator::validate(invalid), fmcw::ValidationSeverity::Error, "laser"),
+         "General laser distance-conversion validation remains active");
 }
 
 void testSchemaAndBoardCapabilityValidation() {
@@ -490,6 +625,9 @@ int main() {
   testStrictYamlAndLayering();
   testLaserDistanceInputsAndRecordLength();
   testPresentationAndChangePolicy();
+  testLiveDisplayProfileAndValidation();
+  testPolygonYAmplitudeProfile();
+  testPolygonDelayAndAcquisitionSettingsAreIndependent();
   testSchemaAndBoardCapabilityValidation();
   testActiveAndPendingConfiguration();
   testStartGateSnapshotAndOverflowStop();

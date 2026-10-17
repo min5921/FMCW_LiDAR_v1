@@ -265,6 +265,7 @@ bool mcuWaveformContractEquivalent(const SystemConfig& previous,
   const auto& old_mcu = previous.mcu;
   const auto& new_mcu = next.mcu;
   if (!old_mcu.enabled || !new_mcu.enabled ||
+      old_mcu.scanner_type != ScannerType::MemsMirror || new_mcu.scanner_type != ScannerType::MemsMirror ||
       old_mcu.port != new_mcu.port ||
       old_mcu.baud_rate != new_mcu.baud_rate ||
       old_mcu.parity != new_mcu.parity ||

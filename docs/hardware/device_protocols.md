@@ -2,6 +2,62 @@
 
 Phase 3의 장비 adapter는 `IDigitizer`, `IEdfaController`, `IMcuController` 뒤에 구현한다. UI와 processing 코드는 vendor API, COM port, Linux tty를 직접 다루지 않는다.
 
+## Alazar 초기화와 DMA 정지
+
+ATS-SDK는 `ATSApi.dll`이 로드될 때 보드를 초기화·리셋한다. 따라서 보드 검색만 하는 별도 프로그램도 기존 계측을 방해할 수 있다. SDK 초기화 시험 전에는 FMCW LiDAR, LabVIEW, AlazarDSO 등 보드를 사용하는 프로그램을 모두 종료한다. KOPTI 로딩창의 별도 thread는 초기화 순서를 관리하지만, 드라이버 초기화 중 Windows 전체에서 발생하는 지연까지 막지는 못한다. [SDK 25.1 설명서](https://www.alazartech.com/en/download/product/15662/291/ats-sdk-user-guide-pdf/25-1-0/)의 3.2절 보드 리셋 규약을 따른다.
+
+`AlazarDigitizer`의 STOP은 신규 수신·재게시를 차단하고, 진행 중인 SDK 수신 대기가 반환된 다음 `AlazarAbortAsyncRead`를 호출한다. 각 SDK 대기는 최대 50 ms로 나누되 호출자가 지정한 전체 timeout은 유지한다. 제조사 공통 변경 이력의 7.13.13에는 수신 대기와 Abort의 동시 실행 오류 수정이 기록되어 있다. 이 앱은 이전 드라이버에서도 두 API가 겹치지 않도록 한다. [제조사 Windows 드라이버 변경 이력](https://www.alazartech.com/en/release-notes/ats9146-x8664-driver-for-windows/49/)
+
+처리·저장 소비자가 DMA 버퍼를 모두 보유할 때는 장치 잠금을 놓고 반환을 기다린다. 따라서 STOP이 잠금을 얻어 수신 대기를 깨울 수 있다. 중단 뒤에도 소비자가 참조하는 샘플 메모리는 마지막 소비자가 반환할 때까지 보존한다. 모의 SDK를 사용하는 `fmcw_alazar_shutdown_tests`가 API 순서, 긴 timeout의 취소, 전체 버퍼 임대 상태의 STOP, 재시작과 메모리 수명을 검사하며 실제 보드에는 접근하지 않는다.
+
+2026-10-17 이 PC의 ATS9371 / 드라이버 7.13.12 시험에서는 Qt·FFT 없이 SDK만 로드해도 별도 프로세스의 주기 실행 공백이 약 2초 발생했다. 트리거 없는 ADC 중단은 수십 ms였다. 이 결과만으로 실제 계측 중 STOP의 포인터 멈춤 원인이 확인되거나 해결되었다고 판단하지 않는다. 시스템 전체 지연의 드라이버 내부 원인은 관리자 권한의 커널 추적과 실제 입력 조건의 재시험이 필요하다.
+
+## Scanner 선택: Bypass / Polygon / MEMS Mirror
+
+`Scan / MCU`의 `Scanner`에서 선택한다. 저장 설정은 `mcu.enabled`와 `mcu.scanner_type`으로 기록하며, 종류가 없는 기존 설정은 MEMS Mirror로 읽는다.
+
+| 선택 | 동작 |
+|---|---|
+| Bypass | MCU 포트를 열지 않는다. 외부 트리거·Simulator·RAW 입력과 설정한 스캔 좌표를 사용한다. |
+| MEMS Mirror | 기존 H750 MCU. X/Y/M 파일 또는 생성 파형을 업로드한 후 START한다. |
+| Polygon | Gecko X / MEMS Y G474 또는 F411 UART MCU. MCU 내부의 고정 24라인과 복귀 blank 1슬롯을 사용한다. 파형 업로드가 필요 없다. |
+
+G474와 F411은 같은 Polygon 프로토콜을 사용한다. UART는 **115200 8-N-1**이며 `STATUS`, `DELAY n`, `START`, `STOP`, `CLEAR` + LF를 보낸다. 연결은 MCU가 IDLE/FAULT일 때 `STATUS` 조회로 상태·24라인·25슬롯·1.5 kHz 기준·지연값을 확인한다. Python 도구처럼 MCU가 보고한 요청·적용 지연을 PC의 현재 설정과 화면에 반영하며, 연결 과정에서 DELAY를 자동 송신하지 않는다. START/DELAY를 자동 재전송하지 않는다. 상태·ACK 불일치나 timeout에서는 연결을 무효화하고 STOP을 한 번 시도하되 정지 확인으로 표시하지 않는다.
+
+선택 시 Y라인은 24, X 방향은 단방향으로 맞추며, **`digitizer.records_per_buffer` 정수값은 그대로 유지**한다. **Polygon trigger delay는 SOS에서 B-trigger까지의 지연이며 1~3739 us**, 기본 500 us다. Digitizer 페이지의 sample 단위 trigger delay와는 별개다. MCU 지연값과 A-scans/B-scan 수는 각각 설정하며, 지연값에서 records 상한을 계산하거나 records 수에서 지연 상한을 만들지 않는다. X/Y 각도는 실제 광학 보정값을 사용한다.
+
+고정된 지연 `D`에서 B-trigger 시각은 해당 SOS 시각에 `D`를 더한 값이다. 같은 지연을 유지하면 B-trigger 간격은 대응하는 SOS 간격을 유지하고, 트리거의 위상만 이동한다. 다음 SOS를 광학 수집 종료점으로 가정해 지연을 ADC의 남은 수집 시간으로 환산하지 않는다. 따라서 PC는 이 추정으로 START나 지연 변경을 차단하지 않는다.
+
+사용자는 기존 LabVIEW에서 **798 records/buffer와 3300 us 지연으로 실제 동작을 확인했다**고 보고했다. C++ 앱은 이 두 설정을 그대로 사용하며 자동으로 records를 줄이지 않는다. 이 기록은 사용자가 확인한 LabVIEW 운전 조건이며, 이번 C++ 변경을 실장비에서 재시험했다는 뜻은 아니다.
+
+정지 상태에서 `Apply Setup`으로 PC의 계측·통신 설정을 적용한다. 이 동작은 MCU 지연을 자동 변경하지 않으며, 재연결하면 STATUS의 현재 지연을 다시 읽는다. 예를 들어 프로필에 500 us가 저장되어 있어도 MCU가 3300 us를 보고하면 3300 us를 현재 설정으로 받아들인다. 지연을 바꾸려면 연결 후 `Scan / MCU`에서 원하는 값을 입력하고 **Send Delay**를 눌러 UART `DELAY <절대값>`을 명시적으로 보낸다. 연결된 정지 상태 또는 수집 중에 MCU 범위인 **1~3739 us**를 조정할 수 있다. 저장 중에는 RAW metadata와 실제 설정이 달라지지 않도록 변경을 차단한다. 다른 미적용 설정이 있으면 먼저 `Apply Setup`을 완료해야 한다.
+
+C++의 Polygon UART 제어는 기존 Python 도구의 요청·응답 흐름을 기준으로 한다. 비교할 파일은 [F411 UART 클라이언트](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_uart.py)와 [GUI 작업 순서](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_test.py), [G474 UART 클라이언트](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_uart.py)와 [GUI 작업 순서](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_test.py)다. 한 명령의 ACK/ERR 또는 STATUS 응답을 확인한 뒤 다음 명령을 처리하고, 중간 STATUS를 START/DELAY의 ACK로 해석하지 않는다. 연결은 STATUS 조회부터 시작하고, 종료는 STOP 응답을 확인한다. Python은 프로토콜 비교용이며 C++ 드라이버가 시리얼 포트를 직접 제어한다. 이번 PC 제어 변경은 MCU 펌웨어의 명령이나 타이밍을 바꾸지 않는다.
+
+Polygon STATUS는 F411의 MODE/MEMS/YAMP 진단 필드를 포함하면 정상 응답도 255 bytes를 넘는다. Polygon 수신부는 공통 MEMS/EDFA의 짧은 응답 처리와 별도로 최대 1024 bytes의 ASCII 행과 응답 마감 시간을 제한한다. 초과·잘림·ACK 불일치가 발생하면 연결을 무효화하고 정지 미확인 상태를 유지한다. `Serial response line exceeds 255 bytes`가 표시되는 이전 PC 실행본은 갱신해야 하며, 이 오류를 MCU 지연 범위 오류로 해석하지 않는다.
+
+`ACK:DELAY REQUESTED_US=n`은 요청 수락을 뜻한다. IDLE에서는 즉시 적용하며, 운전 중에는 이미 준비되거나 진행 중인 pulse를 유지한 뒤 다음 안전한 준비 구간에서 적용한다. 요청 시점에 따라 다음 또는 그다음 SOS부터 바뀔 수 있으므로, 화면에서 `REQUESTED_DELAY_US`와 실제 적용값 `DELAY_US`를 따로 확인한다. 두 값이 잠시 다른 것은 적용 대기 상태다.
+
+Alazar EXT에는 기존 레이저 A-scan 트리거, **AUX에는 MCU PA1의 B-trigger**를 연결한다. 수집기는 먼저 arm하고 준비된 뒤 MCU START를 보낸다. `ACK:START`는 요청 수락이며, 실제 WAIT_POWER → WAIT_SPEED → WAIT_MEMS → WAIT_SYNC → RUNNING 상태는 0.5초마다 읽어 표시한다. 오류나 예상하지 않은 MCU 정지는 수집 정지로 연결한다. MCU STOP의 지연 ACK와 `SHUTDOWN_PENDING=0`, `POWER_CMD=0`을 확인하고 digitizer를 정지한다. POWER_CMD는 전원 명령 상태이며 전압 측정값은 아니다.
+
+FAULT는 정지 완료 후 `Clear Fault`로 해제한다. CLEAR 뒤에는 STATUS를 다시 읽어 MCU의 실제 지연을 반영하며, 프로필의 지연값을 재전송하지 않는다. 오류 해제·연결·Apply는 자동 START하지 않는다. MCU reset 후에는 재연결하여 현재 지연을 확인하고, 원하는 값은 `Send Delay`로 명시적으로 보낸다. UART 연결 소실만으로 MCU가 자동 정지하는 펌웨어는 아니므로, STOP이 미확인된 경우 실장비 상태를 확인한다.
+
+STOP·STATUS 응답 실패 뒤 포트가 닫히면 마지막 `scan_enabled` 값은 현재 MCU 상태의 확인값이 아니다. PC 설정을 다시 적용할 수 있으며, 다음 Connect에서 새 STATUS를 읽어 IDLE/FAULT인지 확인한다. 이전 동작 중 값만으로 재연결 조회를 영구 차단하지 않는다. 포트가 열린 채 동작 중으로 확인된 장치를 재설정하는 것은 계속 거부하며, 연결 복구만으로 정지 성공이나 자동 START를 보고하지 않는다.
+
+프레임 예상 주기는 STATUS의 물리 SOS 주기와 `SOS_PER_SLOT`으로 계산한다. 기본 fast 펌웨어는 **25슬롯 × 4 ms × 1 = 100 ms (10 fps)**다. 느린 비교 펌웨어는 `SOS_PER_SLOT=25`이므로 한 슬롯이 약 100 ms, 한 프레임이 **2500 ms (0.4 fps)**다. 측정된 SOS 주기가 있으면 4 ms 명목값 대신 그 값을 사용한다. 두 경우 모두 화면·저장에는 24개 측정 라인만 넣는다. host의 XY 각도는 설정한 범위에 따른 raster 추정이고, MEMS DAC/Polygon encoder 실측 좌표가 아니다. DMA 평균 프레임 시간은 blank 슬롯을 포함할 수 있으므로 화면에 예상값과 측정값을 함께 표시하며, 타이밍 수치만으로 배선·광학 동기화 완료를 단정하지 않는다.
+
+STATUS의 `MODE=GECKO`가 Polygon 수집 대상이다. `MODE=MEMS_ONLY`는 외부 SOS와 B-trigger를 사용하지 않는 펌웨어 진단 모드이므로, 이 모드로 구동 중인 MCU에는 Polygon 연결을 진행하지 않는다. 진단 종료 후 IDLE/FAULT에 남은 MODE 표시는 허용하며, 필요한 오류 해제 후 일반 `START`가 GECKO 동기 스캔을 선택한다. 이 선택 필드가 없는 이전 펌웨어는 `MODE=GECKO`, `SOS_PER_SLOT=1`로 해석한다.
+
+펌웨어 상세와 실측 절차는 [G474 Gecko MCU README](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md), [F411 Gecko MCU README](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md)를 따른다. F411도 별도 USB-UART 어댑터의 RX를 PA9 TX에, TX를 PA10 RX에 연결한다. 보드 USB-C는 현재 펌웨어의 명령 포트가 아니다. G474에서 F411로 교체할 때 MEMS CS와 FCLK1 배선 변경은 [F411 배선표](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/docs/wiring_ko.md)를 확인한다.
+
+### 실제 MEMS Y 범위와 표시 각도
+
+Polygon의 `MEMS Y range (normalized)`와 **Send Y Range**는 Python F411 검증 도구와 같은 `YAMP 0.300` 명령을 보낸다. `0.000`은 Y 중앙 고정, `0.300`은 ±0.3, 기본 `0.500`은 ±0.5, `1.000`은 ±1이다. 이는 드라이버의 정규화 범위이며 실제 도 단위 각도는 미러·광학계의 실측 보정이 필요하다. 현재 Gecko UART에는 Polygon X축의 실제 스캔각을 설정하는 명령이 없다.
+
+연결 시 STATUS의 `Y_AMP_PM`, `REQUESTED_Y_AMP_PM`, `Y_AMP_MAX_PM`을 읽어 지원 여부와 현재 범위를 표시한다. 이 필드가 없는 구버전/G474 펌웨어는 기존 수집을 유지하고 Y 범위 조절만 비활성화한다. Connect/Apply는 YAMP를 자동 전송하지 않는다. IDLE에서는 즉시 적용하고, 동작 중에는 Python 도구처럼 요청·적용 값을 구분하여 다음 프레임 복귀 구간의 적용을 기다린다. 진행 중 요청을 새 값으로 바꿀 수 있으며 PC에 별도 적용 시간 제한을 두지 않는다. 범위 변경은 798 records, Polygon trigger delay, 24라인 구성이나 스캔 속도를 변경하지 않는다.
+
+`Azimuth at fast min/max`와 `Elevation bottom/top`의 deg 값은 포인트클라우드 좌표 보정값이다. 실제 MEMS 구동 범위를 바꾸려면 Y 범위 전송을 사용한다. 저장 중에는 범위 변경을 잠그고, RAW setup의 선택적 `mcu.polygon_y_amplitude_pm`에 MCU에서 확인한 범위를 천분율 정수로 기록한다. 이 값이 없는 기존 프로필도 사용할 수 있으며, 읽기값과 다른 프로필 범위를 MCU에 자동 적용하지 않는다.
+
 ## AlazarTech AutoDMA
 
 공통 `AlazarDigitizer`가 Windows의 `ATSApi.lib`와 Linux의 `libATSApi.so`를 CMake에서 선택한다. ATS-SDK가 없으면 simulator를 포함한 전체 앱은 계속 빌드되고, 실제 adapter의 Connect만 명확한 오류를 반환한다.

@@ -48,9 +48,9 @@ edfa:
 | `processing` | FFTW/CUDA, window/peak, queue | dB, bin, frame |
 | `udp` | IPv4 endpoint, packet version, backpressure | port, point |
 | `storage` | raw/processed toggle, split/flush, queue | GB, frame |
-| `ui` | 2D/3D refresh rate, overlay, color map, last profile | Hz |
+| `ui` | 2D/3D refresh rate, line width, overlay, color map, last profile | Hz, px |
 | `calibration` | distance/velocity/angle correction and velocity wavelength | m, m/s, nm, deg |
-| `mcu` | optional UART, waveform source/file, ACK, retry | baud, ms |
+| `mcu` | optional UART, scanner, Polygon delay, waveform source/file, ACK, retry | baud, us, ms |
 
 `chirp_segmentation.mode`는 `up_chirp_only`만 허용한다. Digitizer는 up chirp trigger에서 전체 up/down 주기를 한 번에 받고, `up_segment`와 `down_segment`의 half-open range `[start, end)`를 후단 처리에 전달한다.
 
@@ -88,6 +88,16 @@ Processing group은 `peak_threshold_db`, `peak_search_start_bin`, `peak_search_e
 
 Live View의 `Selected A-scan`은 profile 설정이 아니라 표시 상태다. 0부터 `records_per_buffer - 1` 사이의 record index를 acquisition 중에도 바꿀 수 있으며 digitizer 재설정이나 processing 결과에는 영향을 주지 않는다.
 
+### Live View Display Settings
+
+Live View 상단의 `Refresh`는 2D plot에서 `ui.plot_update_hz`(1~60 Hz, 기본 10 Hz), 3D Point Cloud에서 `ui.point_cloud_update_hz`(1~30 Hz, 코드·Windows 기본 10 Hz)를 사용한다. Jetson 플랫폼 설정은 2D 10 Hz, 3D 8 Hz다. 상단 `All lines`는 모든 선 그래프의 기본 굵기 `ui.plot_line_width`(1~5 px, 기본 2 px)를 정한다. 기존 profile에서 이 key가 없으면 2 px를 사용한다.
+
+각 2D 선 그래프와 B-scan의 오른쪽 위 톱니바퀴로 해당 그래프의 설정을 연다. 우클릭 메뉴에서도 `Settings`, `Lock current`, `Auto`를 선택할 수 있다. 선 그래프 설정에는 Y축 자동 범위, 최소·최대값, 선 굵기가 있다. Peak Analysis의 위쪽 `Peak Index`와 아래쪽 `Peak Value`는 각각 독립적으로 설정한다. B-scan 설정은 거리값의 색상 범위만 조절하며 선 굵기 항목은 없다. 대화상자는 `OK`를 누를 때 설정을 함께 반영하고, `Cancel`은 기존 상태를 유지한다.
+
+그래프별 고정 범위와 선 굵기는 현재 창의 표시 상태다. `Lock current`는 현재 표시 범위를 고정한다. 새 데이터·탭 전환·STOP/START 후에도 유지되며 `Refresh` 변경이나 Setup 적용 완료로 초기화하지 않는다. 해당 그래프의 `Auto`는 범위 고정을 해제한다. `All lines` 값을 바꾸거나 profile을 불러오면 모든 선 굵기를 공통 기본값으로 맞춘다. 개별 범위·굵기는 profile에 저장하지 않고 창 종료 시 사라진다. 3D의 회전·줌·`Fit View`와 전용 controls는 기존 동작을 유지한다.
+
+Refresh와 선 굵기는 `Apply Setup` 없이 표시 중에도 반영된다. Refresh와 `All lines` 기본 굵기는 profile Save/Load 대상이며, acquisition·FFT 처리·RAW·processed 저장의 속도나 데이터는 바꾸지 않는다.
+
 UDP v2는 little-endian `FMCW` point packet과 ROS/RViz `X forward, Y left, Z up` 좌표를 사용한다. 같은 wire layout에 legacy axis 의미를 사용한 v1은 송신과 수신에서 거부한다. `packet_point_count`는 UDP 최대 payload를 넘지 않도록 1..3273으로 제한하며, `queue_capacity`와 `backpressure_policy`는 각각 sender queue 크기와 `latest_frame`, `preserve_frames`, `stop_sending` 동작을 정한다.
 
 ### Schema Version 5
@@ -106,13 +116,25 @@ UDP v2는 little-endian `FMCW` point packet과 ROS/RViz `X forward, Y left, Z up
 
 각 field에는 변경 정책이 함께 등록된다.
 
-- `runtime`: acquisition 중 다음 frame boundary에서 반영. 현재 DC removal, peak threshold/search range가 해당한다.
+- `runtime`: DC removal과 peak threshold/search range는 acquisition 중 다음 frame boundary에서 반영한다. UI refresh와 line width는 표시 설정으로 즉시 반영한다.
 - `preview_only`: Preview에서는 즉시 반영하고 acquisition 중에는 pending
 - `restart_required`: 운전 중에는 변경 control을 잠근다. STOP 후 `Apply Setup`이 disconnect/configure/reconnect를 수행하며 자동 START하지 않는다.
 
 active config가 실제 장비와 처리 pipeline의 유일한 입력이다. pending config는 active config를 바꾸지 않으며 `Ready` 같은 idle state에서 명시적으로 적용한다. 즉시 적용 또는 pending 적용 때마다 config revision이 증가한다.
 
+Polygon의 실제 Y 구동 범위는 선택적 `mcu.polygon_y_amplitude_pm`(0~1000, 천분율)로 저장한다. 값이 없는 프로필은 MCU 지원 여부·범위를 가정하지 않는다. 연결 후 MCU가 보고한 값을 채택하고, 변경은 `MEMS Y range (normalized)`와 `Send Y Range`로 명시 전송한다. 동작 중 변경은 MCU의 프레임 복귀 시점에 적용하며, 저장 중에는 고정하고 RAW setup에 확인된 범위를 남긴다. `scan.x_start_deg/x_end_deg/y_start_deg/y_end_deg`는 좌표 보정이며 이 값을 실제 YAMP 값으로 자동 환산하지 않는다. 상세 동작은 [장비 통신 안내](../hardware/device_protocols.md#실제-mems-y-범위와-표시-각도)를 따른다.
+
 ## Validation And Stop Policy
+
+스캐너 종류는 `mcu.scanner_type: mems_mirror | polygon`이며 `mcu.enabled: false`가 Bypass다. 기존 프로파일에서 종류를 생략하면 `mems_mirror`다. Polygon은 G474와 F411의 공통 Gecko UART 프로토콜을 사용한다. 종류 변경은 정지 후 Apply가 필요한 항목이며 RAW setup snapshot에도 포함된다.
+
+Polygon의 SOS→B-trigger 지연은 `mcu.polygon_delay_us`(1~3739 us, 기본 500 us)로 저장한다. Digitizer의 sample 단위 trigger delay와는 별개다. `digitizer.records_per_buffer`는 사용자가 정한 정수를 유지하며, Polygon 선택이나 지연 변경으로 자동 축소하지 않는다. 고정된 MCU 지연은 B-trigger의 위상을 옮기므로 다음 SOS를 ADC 수집 종료점으로 가정해 records 상한이나 추가 지연 상한을 만들지 않는다. 이 추정에 따른 START 차단도 하지 않는다. 사용자는 기존 LabVIEW에서 **798 records/buffer와 3300 us 지연의 실제 동작을 확인했다**고 보고했으며, C++ 설정은 이 조합을 보존한다.
+
+`Apply Setup`은 PC 설정을 적용하며 MCU에 DELAY를 자동 송신하지 않는다. IDLE/FAULT 상태의 MCU에 연결하면 STATUS만 조회하고, MCU가 보고한 요청·적용 지연으로 runtime과 화면의 현재 설정을 맞춘다. 프로필이 500 us이고 MCU가 3300 us이면 연결 후 현재 지연은 3300 us다. `Clear Fault`도 CLEAR 후 STATUS를 읽으며 프로필 지연을 복원하지 않는다.
+
+지연 변경은 연결된 Polygon에서 원하는 값을 입력하고 **Send Delay**로 UART 전송한다. 재연결 없이 정지 또는 수집 중 조정하되 저장 중에는 허용하지 않는다. 다른 pending 설정이 있으면 먼저 Apply해야 한다. UART의 명령·ACK·STATUS 처리는 [F411 Python UART 클라이언트](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_uart.py)와 [G474 Python UART 클라이언트](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_uart.py)의 동작을 기준으로 한다. ACK는 요청 수락이고 STATUS의 요청값·적용값은 MCU 적용 시점까지 다를 수 있다. 저장을 시작하기 전에 적용 완료를 확인하고 읽어 온 MCU 지연을 설정 스냅샷에 반영하므로 metadata에는 실제 사용할 지연값을 남긴다.
+
+Polygon의 24라인·단방향 조건은 두 보드에서 같다. 프레임 주기는 MCU STATUS의 SOS 주기 × 25슬롯 × `SOS_PER_SLOT`이며, 기본 fast는 약 100 ms, 느린 비교 펌웨어는 `SOS_PER_SLOT=25`로 약 2500 ms다. 해당 필드가 없는 이전 펌웨어는 1로 해석한다. `MODE=GECKO`를 사용하며 B-trigger가 없는 `MEMS_ONLY` 진단 구동 중에는 Polygon 수집을 거부한다. IDLE/FAULT에 남은 진단 MODE 표시는 허용하고, 오류 해제 후 일반 START가 GECKO를 선택한다. MODE가 없는 이전 펌웨어는 GECKO로 해석한다. UART 동작의 상세는 [장비 통신 안내](../hardware/device_protocols.md)를 참고한다.
 
 Start 전에 record 길이, pre/post trigger 합, full-period 범위, up/down segment와 guard, FFT bin, scan 크기, serial/UDP endpoint, EDFA 안전 출력, storage와 UI rate를 검증한다. Error가 하나라도 있으면 Start를 거부하고 상태는 `Ready`에 남는다. Warning은 운용자에게 표시하되 Start를 차단하지 않는다.
 

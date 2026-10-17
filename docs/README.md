@@ -14,6 +14,7 @@
 | 3D 격자의 미터 간격·밝기·확대 | [3D 화면 조작](guides/point_cloud_view_ko.md) |
 | Jetson 빌드·배포 | [Jetson 매뉴얼](../deploy/jetson/README_KO.md) |
 | MCU 프로젝트 열기 | [펌웨어 README](../src/firmware/mcu/FMCW_LiDAR_MCU/README.md) |
+| Gecko X축 + MEMS Y축 새 MCU 프로젝트 | [G474 펌웨어 README](../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) |
 
 ## 목적별 폴더
 

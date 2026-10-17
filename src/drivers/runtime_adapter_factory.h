@@ -19,6 +19,7 @@ struct RuntimeAdapters {
   }
 };
 
-RuntimeAdapters createRuntimeAdapters(AcquisitionSource source);
+RuntimeAdapters createRuntimeAdapters(AcquisitionSource source,
+                                     ScannerType scanner = ScannerType::MemsMirror);
 
 }  // namespace fmcw

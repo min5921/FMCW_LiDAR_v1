@@ -31,6 +31,7 @@ Windows와 Jetson이 같은 계측·처리 코드를 사용합니다. `apps/`의
 | RAW·점군 저장, 처리 이력 | [storage/](storage/) |
 | UDP 전송 | [network/](network/) |
 | STM32 MCU에서 동작하는 펌웨어 | [firmware/mcu/FMCW_LiDAR_MCU/](firmware/mcu/FMCW_LiDAR_MCU/) |
+| Gecko-Four X축 + MEMS Y축용 STM32G474CEU6 새 펌웨어 | [firmware/mcu/FMCW_G474_GeckoMEMS/](firmware/mcu/FMCW_G474_GeckoMEMS/) |
 
 ## 폴더 구조
 

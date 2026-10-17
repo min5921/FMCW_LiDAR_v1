@@ -3,6 +3,7 @@
 #include "drivers/alazar/alazar_digitizer.h"
 #include "drivers/edfa/edfa_serial_controller.h"
 #include "drivers/mcu/mcu_serial_controller.h"
+#include "drivers/mcu/polygon_mcu_serial_controller.h"
 #include "drivers/replay/replay_digitizer.h"
 #include "drivers/simulator/fake_digitizer.h"
 
@@ -10,7 +11,7 @@
 
 namespace fmcw {
 
-RuntimeAdapters createRuntimeAdapters(AcquisitionSource source) {
+RuntimeAdapters createRuntimeAdapters(AcquisitionSource source, ScannerType scanner) {
   RuntimeAdapters adapters;
   switch (source) {
     case AcquisitionSource::Alazar:
@@ -29,7 +30,8 @@ RuntimeAdapters createRuntimeAdapters(AcquisitionSource source) {
   // Optional hardware follows its own profile mode. It must not silently turn
   // into a simulator merely because the digitizer source is simulated/replayed.
   adapters.edfa = std::make_unique<EdfaSerialController>();
-  adapters.mcu = std::make_unique<McuSerialController>();
+  if (scanner == ScannerType::Polygon) adapters.mcu = std::make_unique<PolygonMcuSerialController>();
+  else adapters.mcu = std::make_unique<McuSerialController>();
   return adapters;
 }
 

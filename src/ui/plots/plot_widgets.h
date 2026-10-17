@@ -14,6 +14,10 @@
 #include <optional>
 #include <vector>
 
+class QContextMenuEvent;
+class QResizeEvent;
+class QToolButton;
+
 namespace fmcw {
 
 struct PlotSeries {
@@ -48,8 +52,12 @@ class LinePlotWidget final : public QWidget {
   void setSeries(QVector<PlotSeries> series,
                  std::optional<std::uint64_t> source_sequence = std::nullopt);
   void setAutoRange(bool enabled);
+  bool isAutoRange() const { return auto_range_; }
   void setManualRange(float minimum, float maximum);
   QPair<float, float> currentRange() const;
+  void setLineWidth(double width);
+  double lineWidth() const { return line_width_; }
+  void showSettings();
   PlotDisplayMetrics takeDisplayMetrics();
   void resetDisplayMetrics();
   void clear();
@@ -57,6 +65,8 @@ class LinePlotWidget final : public QWidget {
  protected:
   void paintEvent(QPaintEvent* event) override;
   void mouseMoveEvent(QMouseEvent* event) override;
+  void contextMenuEvent(QContextMenuEvent* event) override;
+  void resizeEvent(QResizeEvent* event) override;
 
  private:
   QString title_;
@@ -70,6 +80,8 @@ class LinePlotWidget final : public QWidget {
   bool auto_range_ = true;
   float range_minimum_ = -1.0F;
   float range_maximum_ = 1.0F;
+  double line_width_ = 2.0;
+  QToolButton* settings_button_ = nullptr;
   QElapsedTimer display_metrics_timer_;
   std::uint64_t display_delivery_count_ = 0;
   std::uint64_t display_paint_count_ = 0;
@@ -92,13 +104,17 @@ class HeatmapWidget final : public QWidget {
                const std::vector<std::uint8_t>& valid, std::uint32_t completed_lines,
                std::uint64_t scan_frame_index);
   void setAutoRange(bool enabled);
+  bool isAutoRange() const { return auto_range_; }
   void setManualRange(float minimum, float maximum);
   QPair<float, float> currentRange() const;
+  void showSettings();
   void clear();
 
  protected:
   void paintEvent(QPaintEvent* event) override;
   void mouseMoveEvent(QMouseEvent* event) override;
+  void contextMenuEvent(QContextMenuEvent* event) override;
+  void resizeEvent(QResizeEvent* event) override;
 
  private:
   std::uint32_t width_ = 0;
@@ -107,9 +123,13 @@ class HeatmapWidget final : public QWidget {
   std::uint64_t scan_frame_index_ = 0;
   QVector<float> values_;
   QVector<std::uint8_t> valid_;
+  bool has_finite_value_ = false;
+  float data_minimum_ = 0.0F;
+  float data_maximum_ = 1.0F;
   bool auto_range_ = true;
   float range_minimum_ = 0.0F;
   float range_maximum_ = 1.0F;
+  QToolButton* settings_button_ = nullptr;
 };
 
 class SegmentationPlotWidget final : public QWidget {

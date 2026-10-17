@@ -82,6 +82,12 @@ void ContinuousAcquisitionWorker::workerLoop() {
     RawFrameBatchPtr batch;
     std::string error;
     const auto result = session_.waitForBatch(batch, std::chrono::milliseconds(50), error);
+    // A DMA completion may race an operator Stop while waitForBatch is blocked.
+    // Do not forward it to a consumer that has already stopped accepting batches.
+    if (stop_requested_.load()) {
+      reason = "Stop requested";
+      break;
+    }
     if (result == FrameWaitResult::Timeout) {
       continue;
     }
@@ -95,8 +101,9 @@ void ContinuousAcquisitionWorker::workerLoop() {
       break;
     }
     if (!batch_handler_(batch, error)) {
-      failed = true;
-      reason = error.empty() ? "DMA batch consumer requested Stop" : std::move(error);
+      failed = !stop_requested_.load();
+      reason = failed ? (error.empty() ? "DMA batch consumer requested Stop" : std::move(error))
+                      : "Stop requested";
       break;
     }
     {

@@ -19,6 +19,7 @@ OUTPUT = ROOT / 'docs/source/source_file_index_ko.md'
 
 # Keys are repository-relative paths without the .h/.cpp/.cu extension.
 HOST_ROLES = {
+    'application/startup_coordinator': 'KOPTI 로딩창 표시, 별도 thread의 SDK 초기 조회, 최초 FFT 설정 완료 후 메인 창 표시',
     'apps/windows/main': 'Windows Qt 앱 시작, MainWindow 생성, 명령행 옵션 처리',
     'apps/jetson/main': 'Jetson Qt 앱 시작, MainWindow 생성, 명령행 옵션 처리',
     'application/application_controller': '화면의 실행 요청을 worker에 전달하고 장치·계측·처리·저장 연결, 시작·정지 및 상태·결과 전달을 조정',
@@ -48,11 +49,13 @@ HOST_ROLES = {
     'core/diagnostics/app_version': '프로그램 버전 정보와 표시용 버전 문자열',
     'core/diagnostics/logging': '로그 수준·항목·메모리 저장과 시간·문자열 표시',
     'drivers/runtime_adapter_factory': '입력 종류에 맞는 digitizer 생성. MCU·EDFA는 별도 프로필 모드를 따르는 serial controller로 연결',
-    'drivers/alazar/alazar_digitizer': 'ATS-SDK로 보드 검색·설정·DMA 수집·정지를 수행하는 계측 adapter',
+    'drivers/alazar/alazar_digitizer': 'ATS-SDK 보드 검색·설정·DMA 수집, 수신 대기/중단 직렬화와 소비자 버퍼 수명 관리',
     'drivers/alazar/alazar_sample_conversion': 'Alazar left-aligned ADC 샘플을 signed 16-bit 표현으로 변환',
     'drivers/serial/serial_transport': 'Windows COM/Linux tty 열기·읽기·쓰기·종료와 포트 조회',
     'drivers/mcu/mcu_protocol': '파형 구성·XYM 파일 읽기, MCU 명령 생성과 ACK/오류 응답 해석',
     'drivers/mcu/mcu_serial_controller': 'MCU 시리얼 연결, 파형 업로드·시작·정지 명령과 응답·진행 상태 처리',
+    'drivers/mcu/polygon_mcu_protocol': 'Gecko G474/F411 STATUS 응답을 해석하고 스캔 프로파일·상태·지연값을 검증',
+    'drivers/mcu/polygon_mcu_serial_controller': 'Polygon MCU의 UART 연결·SOS 지연 설정·START/STOP·상태 조회·오류 해제. MEMS 파형 업로드와 분리',
     'drivers/edfa/edfa_protocol': 'EDFA 명령 packet 생성과 상태·출력·모드·활성화 응답 해석',
     'drivers/edfa/edfa_serial_controller': 'EDFA 시리얼 연결과 명령 왕복, 출력 설정·상태 관리',
     'drivers/replay/replay_digitizer': 'RAW 파일을 읽어 IDigitizer 공통 인터페이스로 데이터를 공급',
@@ -94,6 +97,7 @@ MCU_ROLES = {
 }
 
 PERIPHERALS = {
+    'iwdg': '독립 watchdog', 'flash_ramfunc': 'Flash 관련 RAM 실행 함수',
     'uart': 'UART 비동기 직렬 통신', 'usart': 'USART 직렬 통신',
     'lpuart': '저전력 UART', 'spi': 'SPI 통신', 'i2c': 'I2C 통신',
     'tim': 'timer·PWM·capture', 'rcc': 'clock·reset', 'pwr': '전원 관리',
@@ -104,6 +108,117 @@ PERIPHERALS = {
     'bus': 'bus와 주변장치 clock', 'crs': 'clock 복구·동기화',
     'system': 'system 제어', 'utils': '저수준 초기화·시간·clock 지원',
     'def': '공통 HAL 자료형·상수·매크로',
+}
+
+GECKO_CORE_ROLES = {
+    'app': 'UART 명령·STATUS 응답과 스캔 상태를 연결하는 주 루프',
+    'board_g474': 'Gecko 전원·Enable·SOS·B-trigger·MEMS DAC를 실제 G474 GPIO와 타이머에 연결',
+    'board_profile': '24개 Y 위치, 25 SOS 슬롯, 속도·지연·전원 제어 프로파일',
+    'console_queue': 'UART 비동기 송수신 큐와 수신 오류 복구',
+    'scan_commands': 'DELAY 명령과 절대값·상대값 파싱',
+    'scan_controller': '시작·속도 대기·SOS 동기·라인 진행·정지·오류 상태 제어',
+    'uart_console': 'USART1 명령 수신·응답 전송과 UART 오류 처리',
+    'main': 'G474 보드 초기화 후 App_Init/App_Poll 실행',
+    'gpio': 'CubeMX 생성 GPIO 초기화', 'iwdg': '독립 watchdog 초기화',
+    'dma': 'MEMS SPI 전송용 DMA1·DMAMUX 클록 초기화',
+    'spi': 'MEMS DAC용 SPI 초기화', 'tim': 'PWM·SOS 입력·지연 B-trigger·감시 타이머 초기화',
+    'usart': 'PA9/PA10 USART1 115200 8-N-1 초기화',
+    'stm32g4xx_hal_conf': '사용할 G4 HAL 모듈 설정',
+    'stm32g4xx_hal_msp': 'G4 주변장치의 핀·클록·interrupt 초기화 연결',
+    'stm32g4xx_it': 'G4 UART·타이머·SOS interrupt 연결',
+    'system_stm32g4xx': 'G474 시스템 초기화와 클록 정보',
+    'syscalls': 'C runtime 시스템 함수 연결', 'sysmem': 'C runtime heap 메모리 지원',
+}
+GECKO_SUPPORT_ROLES = {
+    'CMakeLists.txt': '호스트 스캔 상태 테스트와 Arm firmware 빌드 구성',
+    'build.ps1': 'G474 호스트 테스트·Arm 빌드를 실행하는 PowerShell 도구',
+    'README.md': 'Gecko MCU 핀·타이밍·UART·테스트 프로그램 사용 안내',
+    'docs/requirements_ko.md': 'Gecko X/MEMS Y 동기화와 MCU 타이밍 요구사항',
+    'FMCW_G474_GeckoMEMS.ioc': 'G474 CubeMX 핀·클록·주변장치 설정',
+    'FMCW_G474_GeckoMEMS Debug.cfg': 'G474 디버거 연결 설정',
+    'FMCW_G474_GeckoMEMS Debug.launch': 'CubeIDE G474 디버그 실행 구성',
+    'STM32G474CEUX_FLASH.ld': 'G474 Flash 코드·데이터 메모리 배치',
+    'STM32G474CEUX_RAM.ld': 'G474 RAM 실행 메모리 배치',
+    '.cproject': 'CubeIDE compiler·linker·빌드 구성', '.project': 'CubeIDE 프로젝트 등록',
+    '.mxproject': 'CubeMX 생성 프로젝트 메타데이터', 'mx.scratch': 'CubeMX 생성 보조 상태 파일',
+    '.settings/org.eclipse.core.resources.prefs': 'IDE 리소스 인코딩 설정',
+    '.settings/stm32cubeide.project.prefs': 'CubeIDE 프로젝트 설정',
+    'tools/g474_test.py': 'G474 UART 테스트 GUI·CLI와 가상 MCU 실행',
+    'tools/g474_uart.py': 'Python UART 명령·응답 해석, 연결과 가상 MCU',
+    'tools/requirements.txt': 'Python UART 테스트 프로그램의 의존성',
+    'tools/run_test_gui.cmd': 'G474 UART 테스트 GUI 실행',
+    'tests/check_power_gpio.py': '전원 릴레이 GPIO 레지스터 회귀 검증',
+    'tests/check_mems_sequence.py': 'MEMS SPI·Enable·filter clock·램프 이동 순서를 Cortex-M4에서 검사',
+    'tests/mems_sequence_test.c': '실제 MEMS 보드 코드와 상태 단계의 레지스터 검사 fixture',
+    'tests/mems_only_tests.c': 'Gecko·SOS·B-trigger 없이 MEMS만 시작·반복·정지하는 상태 테스트',
+    'tests/mems_only_sequence_test.c': '실제 G474 MEMS 단독 모드의 GPIO·DAC·내부 tick 레지스터 검사',
+    'tests/slow_mems_sequence_test.c': '100 ms/슬롯·80 ms 램프의 G474 slow 프로파일 레지스터 검사',
+    'tests/check_sos_blanking.py': 'SOS 차단·재준비 타이밍 레지스터 회귀 검증',
+    'tests/check_tim2_registers.py': 'SOS 입력과 지연 트리거 TIM2 레지스터 회귀 검증',
+    'tests/check_uart_registers.py': 'USART1 설정과 RX/TX interrupt 회귀 검증',
+    'tests/power_gpio_test.c': '전원·Enable GPIO 동작 테스트',
+    'tests/scan_controller_tests.c': '스캔 상태·프레임·지연·오류 제어 호스트 테스트',
+    'tests/sos_blanking_test.c': 'SOS 차단·재준비 호스트 테스트',
+    'tests/tim2_register_test.c': '실제 TIM2 초기화 레지스터 검사 fixture',
+    'tests/uart_console_tests.c': 'UART 명령·응답·오류 복구 호스트 테스트',
+    'tests/uart_register_test.c': '실제 USART1 초기화·IRQ 레지스터 검사 fixture',
+    'tests/test_g474_gui.py': 'Python 테스트 GUI·작업 요청 검증',
+    'tests/test_g474_uart.py': 'Python UART 응답·명령 큐 검증',
+    'tests/support/main.h': '호스트 보드 테스트용 HAL 선언',
+    'tests/support/usart.h': '호스트 UART 테스트용 USART 선언',
+}
+
+# The two Gecko boards share application logic, but their peripherals, startup
+# code and board tests are described separately so pin/timer differences remain visible.
+F411_CORE_ROLES = {
+    **{name: GECKO_CORE_ROLES[name] for name in (
+        'app', 'board_profile', 'console_queue', 'scan_commands', 'scan_controller',
+        'uart_console', 'gpio', 'iwdg', 'spi', 'usart', 'syscalls', 'sysmem')},
+    'board_f411': 'Gecko·SOS·B-trigger와 MEMS DAC·DMA·램프를 WeAct F411 GPIO·타이머에 연결',
+    'main': 'F411 보드·96 MHz 클록·주변장치 초기화 후 App_Init/App_Poll 실행',
+    'dma': 'SPI1 24-bit DAC 전송용 DMA2 Stream3·Channel3 초기화',
+    'tim': '기준 PWM·SOS/B-trigger·FCLK·1 us 시각·감시·50 us 램프 타이머 초기화',
+    'stm32f4xx_hal_conf': '사용할 F4 HAL 모듈과 25 MHz HSE 등 보드 상수 설정',
+    'stm32f4xx_hal_msp': 'F4 주변장치의 핀·클록·interrupt 초기화 연결',
+    'stm32f4xx_it': 'F4 UART·SOS·감시·MEMS 램프 interrupt 연결',
+    'system_stm32f4xx': 'F411 시스템 초기화와 클록 정보',
+}
+F411_SUPPORT_ROLES = {
+    **{name: GECKO_SUPPORT_ROLES[name] for name in (
+        '.cproject', '.project', '.mxproject', '.settings/org.eclipse.core.resources.prefs',
+        '.settings/stm32cubeide.project.prefs', 'tools/requirements.txt',
+        'tests/check_mems_sequence.py', 'tests/check_sos_blanking.py',
+        'tests/mems_sequence_test.c', 'tests/scan_controller_tests.c',
+        'tests/sos_blanking_test.c', 'tests/uart_console_tests.c',
+        'tests/support/main.h', 'tests/support/usart.h')},
+    '.gitignore': 'F411 빌드 산출물·Python cache·IDE 개인 설정의 Git 제외 규칙',
+    'CMakeLists.txt': 'F411 fast/slow·MEMS 단독 호스트 테스트와 Arm firmware 빌드 구성',
+    'build.ps1': 'F411 fast/slow 프로파일의 호스트 테스트·Arm 빌드 도구',
+    'README.md': 'WeAct F411 프로젝트 열기·기록·UART·fast/slow 운전 및 테스트 안내',
+    'docs/wiring_ko.md': 'WeAct F411의 전원·UART·Gecko·MEMS 배선과 G474 대비 핀 변경 안내',
+    'docs/sos_commit_ko.md': 'MEMS 다음 위치 사전 기록·SOS 출력 갱신 순서와 SPI·B-trigger 실측 방법',
+    'docs/y_range_ko.md': 'F411 YAMP UART 명령·GUI 범위 조절과 프레임 복귀 시 적용 규약',
+    'FMCW_F411_GeckoMEMS.ioc': 'WeAct F411 CubeMX 핀·96 MHz 클록·주변장치 설정',
+    'FMCW_F411_GeckoMEMS Debug.launch': 'CubeIDE F411 ST-LINK 디버그 실행 구성',
+    'STM32F411CEUX_FLASH.ld': 'F411 512 KiB Flash·128 KiB RAM 코드·데이터 배치',
+    'STM32F411CEUX_RAM.ld': 'F411 RAM 실행 메모리 배치',
+    'tools/f411_test.py': 'F411 UART 테스트 GUI·CLI와 가상 MCU 실행',
+    'tools/f411_uart.py': 'F411 UART 명령·상태 해석, 연결과 가상 MCU·MEMS 단독 모드',
+    'tools/run_test_gui.cmd': 'F411 UART 테스트 GUI 실행',
+    'tests/test_f411_gui.py': 'F411 테스트 GUI의 작업 요청·상태 표시 검증',
+    'tests/test_f411_uart.py': 'F411 UART 응답·명령 큐·MEMS 단독 모드 검증',
+    'tests/mems_only_tests.c': 'Gecko·SOS·B-trigger 없이 MEMS만 시작·반복·정지하는 상태 테스트',
+    'tests/mems_only_sequence_test.c': '실제 F411 MEMS 단독 모드의 GPIO·DAC·내부 tick 레지스터 검사',
+    'tests/slow_mems_sequence_test.c': '100 ms/슬롯·80 ms 램프의 F411 slow 프로파일 레지스터 검사',
+    'tests/preload_sequence_test.c': 'F411 DAC 사전 기록·SOS 동시 갱신·STOP 복귀와 오류 전송 검사',
+    'tests/range_sequence_test.c': '실제 F411 사전 기록·SOS·복귀 경로에서 Y 범위 변경 시점과 DAC 출력 검사',
+}
+
+MCU_DOCUMENT_ROLES = {
+    'F411_배선도_정리본.pdf': 'F411·Gecko·릴레이·MEMS·UART/SWD 배선과 핀 목록을 정리한 열람용 PDF',
+    'F411_배선도_정리본.pptx': 'F411 전체 배선·전원·MEMS J1·신호·핀 목록을 정리한 편집용 슬라이드',
+    'F411_전체배선도.png': 'F411과 Gecko·릴레이·SOS·MEMS·Digitizer·USB-UART의 전체 연결 그림',
+    '배선도.pptx': '전원·Polygon·릴레이·SOS·MEMS·UART 연결을 기록한 원본 배선 슬라이드',
 }
 
 def file_kind(path: Path) -> str:
@@ -117,24 +232,37 @@ def describe(relative: str) -> tuple[str, str]:
     if relative == 'src/README.md':
         return '안내 문서', '역할별 소스 위치를 빠르게 찾는 지도와 상세 안내서 링크'
     short = relative.removeprefix('src/')
+    if short.startswith('ui/resources/'):
+        return '시작 화면 리소스', {
+            'branding.qrc': 'KOPTI 로고를 Qt 실행 파일에 포함하는 리소스 목록',
+            'kopti_logo.png': 'KOPTI 공식 홈페이지에서 가져온 원본 컬러 로고',
+            'README.md': '로고 원본 출처와 화면 표시·배포 방법',
+        }[path.name]
+    if short.startswith('firmware/mcu/docs/'):
+        return 'MCU 배선 자료', MCU_DOCUMENT_ROLES[path.name]
     if not short.startswith('firmware/'):
         key = str(Path(short).with_suffix('')).replace('\\', '/')
         return 'PC/Jetson 제품 코드', HOST_ROLES[key] + ' · ' + file_kind(path)
 
-    fw = short.removeprefix('firmware/mcu/FMCW_LiDAR_MCU/')
+    f411 = short.startswith('firmware/mcu/FMCW_F411_GeckoMEMS/')
+    gecko = f411 or short.startswith('firmware/mcu/FMCW_G474_GeckoMEMS/')
+    firmware = 'FMCW_F411_GeckoMEMS' if f411 else ('FMCW_G474_GeckoMEMS' if gecko else 'FMCW_LiDAR_MCU')
+    fw = short.removeprefix(f'firmware/mcu/{firmware}/')
     if fw.startswith(('Core/Inc/', 'Core/Src/')):
-        return 'MCU 프로젝트 코드', MCU_ROLES[path.stem] + ' · ' + file_kind(path)
+        roles = F411_CORE_ROLES if f411 else (GECKO_CORE_ROLES if gecko else MCU_ROLES)
+        return 'MCU 프로젝트 코드', roles[path.stem] + ' · ' + file_kind(path)
     if fw.startswith('Core/Startup/'):
-        return 'MCU 시작 코드', '리셋 후 실행 시작과 STM32H750 interrupt vector 정의'
+        model = 'STM32F411' if f411 else ('STM32G474' if gecko else 'STM32H750')
+        return 'MCU 시작 코드', f'리셋 후 실행 시작과 {model} interrupt vector 정의'
     if fw.startswith('Drivers/'):
-        if path.name == 'LICENSE.txt':
+        if path.name.startswith('LICENSE.'):
             return '제공 코드의 라이선스', '해당 ARM/ST 제공 코드의 이용 조건'
-        if 'STM32H7xx_HAL_Driver' in fw:
+        if any(f'STM32{family}xx_HAL_Driver' in fw for family in ('H7', 'G4', 'F4')):
             if path.stem == 'stm32_hal_legacy':
                 return 'ST 제공 HAL/LL', '이전 HAL 이름과의 호환 매크로·정의'
-            if path.stem == 'stm32h7xx_hal':
+            if path.stem in ('stm32h7xx_hal', 'stm32g4xx_hal', 'stm32f4xx_hal'):
                 return 'ST 제공 HAL/LL', 'HAL 공통 초기화·tick 등 기반 기능 · ' + file_kind(path)
-            match = re.fullmatch(r'stm32h7xx_(hal|ll)_(.+?)(_ex)?', path.stem)
+            match = re.fullmatch(r'stm32(?:h7|g4|f4)xx_(hal|ll)_(.+?)(_ex)?', path.stem)
             if not match:
                 raise KeyError(relative)
             module = PERIPHERALS[match.group(2)]
@@ -147,6 +275,12 @@ def describe(relative: str) -> tuple[str, str]:
                     'stm32h750xx': 'STM32H750의 register·주변장치·interrupt 정의',
                     'stm32h7xx': '선택한 STM32H7 장치 정의와 HAL 연결을 위한 공통 include',
                     'system_stm32h7xx': 'SystemInit·SystemCoreClock 등의 선언',
+                    'stm32g474xx': 'STM32G474 register·주변장치·interrupt 정의',
+                    'stm32g4xx': 'STM32G4 장치 정의와 HAL 연결',
+                    'system_stm32g4xx': 'G4 SystemInit·SystemCoreClock 선언',
+                    'stm32f411xe': 'STM32F411xE register·주변장치·interrupt 정의',
+                    'stm32f4xx': 'STM32F4 장치 정의와 HAL 연결',
+                    'system_stm32f4xx': 'F4 SystemInit·SystemCoreClock 선언',
                 }[name]
             elif name.startswith('core_'):
                 role = f'{name.removeprefix("core_")} CPU/아키텍처용 CMSIS register·core 기능 정의 (공급 패키지에 함께 포함)'
@@ -164,11 +298,19 @@ def describe(relative: str) -> tuple[str, str]:
                 role = f'{name.removeprefix("mpu_")} 계열 MPU 메모리 보호 설정 지원'
             elif name == 'tz_context':
                 role = 'TrustZone context 관리 인터페이스 (공급 패키지에 함께 포함)'
+            elif name in ('cachel1_armv7', 'pac_armv81', 'pmu_armv8'):
+                role = {
+                    'cachel1_armv7': 'Armv7 L1 cache 제어 지원',
+                    'pac_armv81': 'Armv8.1 pointer authentication 제어 지원',
+                    'pmu_armv8': 'Armv8 성능 계수기 제어 지원',
+                }[name] + ' (공급 패키지에 함께 포함)'
             else:
                 raise KeyError(relative)
             return 'ARM/ST 제공 CMSIS', role + ' · 헤더'
         raise KeyError(relative)
 
+    if gecko:
+        return 'Gecko MCU 설정/테스트', (F411_SUPPORT_ROLES if f411 else GECKO_SUPPORT_ROLES)[fw]
     metadata = {
         'README.md': 'MCU 프로젝트 여는 법, 타이머·파형 protocol·동작 설명',
         'FMCW_LiDAR_MCU.ioc': 'CubeMX pin·clock·주변장치 설정과 코드 생성 입력',
