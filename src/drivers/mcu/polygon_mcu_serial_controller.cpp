@@ -1,4 +1,5 @@
 #include "drivers/mcu/polygon_mcu_serial_controller.h"
+#include "drivers/mcu/mcu_protocol.h"
 
 #include <algorithm>
 #include <chrono>
@@ -9,7 +10,7 @@ namespace fmcw {
 PolygonMcuSerialController::PolygonMcuSerialController(std::shared_ptr<ISerialTransport> transport)
     : transport_(std::move(transport)) {}
 
-std::string PolygonMcuSerialController::name() const { return "Gecko Polygon MCU (G474 / F411)"; }
+std::string PolygonMcuSerialController::name() const { return "Gecko Polygon MCU (H750 / G474 / F411)"; }
 McuStatus PolygonMcuSerialController::status() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return status_;
@@ -33,6 +34,7 @@ bool PolygonMcuSerialController::configure(const SystemConfig& config, std::stri
   config_ = config.mcu;
   status_ = {};
   state_ = {};
+  connection_verified_ = false;
   delay_pending_ = false;
   status_.device.ready = !config_.enabled;
   status_.device.detail = config_.enabled ? "Polygon configured; connect to verify MCU" : "Scanner bypass active";
@@ -48,7 +50,19 @@ bool PolygonMcuSerialController::connect(std::string& error) {
   if (!transport_->open({config_.port, 115200, SerialParity::None, 1}, error) ||
       !transport_->purge(error)) { transport_->close(); return false; }
   status_.device.connected = true;
+  connection_verified_ = false;
   if (!readStatus(error)) { transport_->close(); status_.device.connected = false; return false; }
+  if (!state_.application_mode.empty()) {
+    // Match the supplied H750 Python client: STATUS -> STOP -> MODE -> STATUS.
+    // MODE/connection never starts the scanner and never overwrites DELAY/YAMP.
+    std::string reply;
+    if (!exchange("STOP", reply, error) || !exchange("MODE GECKO", reply, error) ||
+        !readStatus(error) || state_.application_mode != "GECKO") {
+      if (error.empty()) error = "H750 did not confirm APP_MODE=GECKO";
+      const auto reason = error;
+      return loseConnection(reason, error);
+    }
+  }
   if (state_.state != "IDLE" && state_.state != "FAULT") {
     error = state_.mode == "MEMS_ONLY" ?
         "MEMS-only operation is active; stop it in the existing controller before connecting Polygon" :
@@ -56,9 +70,10 @@ bool PolygonMcuSerialController::connect(std::string& error) {
     transport_->close(); status_.device.connected = false; status_.device.ready = false;
     return false;
   }
-  // Python Worker.connect requests STATUS only. Adopting the returned baseline
-  // must not overwrite a delay already set with the MCU verification tool.
+  // Original F411/G474 needs STATUS only. Adopt, rather than overwrite, the
+  // baseline selected with either the original or H750 verification tool.
   adoptDelayReadback();
+  connection_verified_ = true;
   error.clear();
   return true;
 }
@@ -69,6 +84,7 @@ bool PolygonMcuSerialController::loseConnection(const std::string& reason, std::
   if (transport_->isOpen()) transport_->write(bytesFromString("\nSTOP\n"), ignored);
   transport_->close();
   status_.device.connected = false;
+  connection_verified_ = false;
   status_.device.ready = false;
   delay_pending_ = status_.trigger_delay_pending = false;
   status_.device.detail = reason + "; Polygon stop is unconfirmed";
@@ -78,35 +94,7 @@ bool PolygonMcuSerialController::loseConnection(const std::string& reason, std::
 
 bool PolygonMcuSerialController::readResponseLine(std::string& reply,
     std::chrono::steady_clock::time_point deadline, std::string& error) {
-  // Gecko STATUS is longer than the shared transport's 255-byte ACK reader.
-  // Match f411_uart.py / g474_uart.py UartClient._line: at most 1024 bytes
-  // before LF, including CR. Keep the other devices' short ACK reader unchanged.
-  constexpr std::size_t kMaximumResponseBytes = 1024;
-  reply.clear();
-  std::size_t received_bytes = 0;
-  bool have_carriage_return = false;
-  while (std::chrono::steady_clock::now() < deadline) {
-    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-        deadline - std::chrono::steady_clock::now());
-    std::vector<std::uint8_t> byte;
-    if (!transport_->readExact(1, byte, std::max(remaining, std::chrono::milliseconds(1)), error)) return false;
-    if (byte.size() != 1U) { error = "Invalid Polygon serial byte count"; return false; }
-    const auto ch = byte.front();
-    if (ch == '\n') { error.clear(); return true; }
-    if (++received_bytes > kMaximumResponseBytes) {
-      error = "Polygon response line exceeds 1024 bytes before LF"; return false;
-    }
-    if (have_carriage_return) {
-      error = "Malformed Polygon response: CR must be followed by LF"; return false;
-    }
-    if (ch == '\r') { have_carriage_return = true; continue; }
-    if (ch < 0x20U || ch > 0x7eU) {
-      error = "Non-ASCII byte in Polygon response"; return false;
-    }
-    reply.push_back(static_cast<char>(ch));
-  }
-  error = "Polygon response line timeout";
-  return false;
+  return McuProtocol::readResponseLine(*transport_, reply, deadline, error);
 }
 
 bool PolygonMcuSerialController::exchange(const std::string& command, std::string& reply, std::string& error) {
@@ -122,11 +110,12 @@ bool PolygonMcuSerialController::exchange(const std::string& command, std::strin
     }
     if (reply.empty()) continue;
     if (reply.rfind("BOOT:", 0) == 0) {
-      if (command == "STATUS") continue;
+      if (command == "STATUS" && !connection_verified_) continue;
       return loseConnection("Polygon MCU reset during " + command, error);
     }
     if (reply.rfind("ERR:", 0) == 0) {
       if (reply == "ERR:UART_RX" || reply == "ERR:RX_OVERFLOW") return loseConnection(reply, error);
+      if (command == "STOP" && reply.rfind("ERR:PLAYBACK_", 0) == 0) continue;
       // Python Reply.ok=false is a synchronized command refusal, not evidence
       // that the last reported device state changed. STATUS remains authoritative.
       error = reply; status_.device.detail = reply; return false;
@@ -142,6 +131,13 @@ bool PolygonMcuSerialController::exchange(const std::string& command, std::strin
       continue; // A boot/status line is never an acknowledgement of START or STOP.
     }
     if (reply.rfind("ACK:", 0) == 0) {
+      if (command == "STOP" && reply.rfind("ACK:STOP,", 0) == 0) {
+        const auto ack = McuProtocol::parseResponse(reply);
+        if (ack.acknowledged && ack.code == "STOP" && ack.has_count && ack.count <= 15000U) {
+          status_.last_ack = reply; error.clear(); return true;
+        }
+        return loseConnection("Invalid H750 STOP point count: " + reply, error);
+      }
       if (command.rfind("YAMP ", 0) == 0) {
         std::uint32_t requested = 0, applied = 0;
         if (parsePolygonYAmplitudeAck(reply, requested, applied) &&
@@ -173,6 +169,7 @@ void PolygonMcuSerialController::updateStatus() {
   status_.device.ready = state_.ready == 1 && state_.error == "OK" &&
       state_.state != "FAULT" && state_.state != "STOPPING" && !state_.shutdown_pending &&
       (!active || state_.mode == "GECKO") &&
+      (state_.application_mode.empty() || state_.application_mode == "GECKO") &&
       (state_.delay_us == config_.polygon_delay_us ||
        (delay_pending_ && state_.delay_us == previous_delay_us_)) &&
       state_.requested_delay_us == config_.polygon_delay_us;
@@ -199,6 +196,7 @@ void PolygonMcuSerialController::updateStatus() {
   status_.device.detail += " | SOS/slot=" + std::to_string(state_.sos_per_slot) +
       " | frame=" + std::to_string(status_.frame_time_ms) + " ms";
   status_.device.detail += " | lines=" + std::to_string(state_.lines) + " | frames=" + std::to_string(state_.frames);
+  if (!state_.application_mode.empty()) status_.device.detail += " | H750 APP_MODE=" + state_.application_mode;
 }
 
 bool PolygonMcuSerialController::readStatus(std::string& error) {
@@ -323,6 +321,7 @@ void PolygonMcuSerialController::disconnect() {
   if (config_.enabled && transport_->isOpen()) stopLocked(ignored);
   transport_->close();
   status_.device.connected = false;
+  connection_verified_ = false;
   status_.device.ready = !config_.enabled;
   delay_pending_ = status_.trigger_delay_pending = false;
   if (!ignored.empty()) status_.device.detail = ignored;
@@ -332,6 +331,8 @@ bool PolygonMcuSerialController::pollStatus(std::string& error) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (!config_.enabled) { error.clear(); return true; }
   if (!readStatus(error)) return false;
+  if (!state_.application_mode.empty() && state_.application_mode != "GECKO")
+    return loseConnection("H750 application mode changed; reconnect Polygon", error);
   if (state_.mode == "MEMS_ONLY" && state_.state != "IDLE" && state_.state != "FAULT") {
     status_.device.ready = false;
     error = "Polygon requires GECKO mode; MEMS-only operation is active"; return false;

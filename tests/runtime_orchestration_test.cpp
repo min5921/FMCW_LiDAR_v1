@@ -31,6 +31,7 @@ struct Faults {
   std::atomic_bool fail_connect{false}, output{false}, uploading{false}, hold_upload{false};
   std::atomic_bool fail_off{false};
   std::atomic_bool polygon_fault{false};
+  std::atomic_bool waveform_fault{false};
   std::atomic_uint polygon_stop_delay_ms{0};
   std::atomic_uint adapter_calls{0};
   std::atomic_uint delay_commands{0};
@@ -112,6 +113,9 @@ class Mcu final : public IMcuController {
   }
   bool emergencyStop(std::string& e) override { return stopScan(e); }
   bool pollStatus(std::string& e) override {
+    if (!polygon_ && faults_->waveform_fault.load()) {
+      e = "ERR:PLAYBACK_OVERRUN"; return false;
+    }
     if (polygon_ && faults_->polygon_fault.load()) {
       polygon_status_.device.ready = false; e = "Injected Polygon SOS fault"; return false;
     }
@@ -300,6 +304,11 @@ void testUploadAndRetention() {
   c.processing.peak_threshold_db=-50; h.clear(); h.app.applyConfig(c);
   expect(until([&] { return h.completed=="Apply configuration"; }), "Non-scanner Apply completes");
   expect(until([&] { return h.status.mcu_waveform_loaded; }), "Waveform is retained by actual runtime");
+  h.clear(); h.app.startSystem();
+  expect(until([&] { return h.status.running; }), "Waveform monitor fixture starts acquisition");
+  h.faults->waveform_fault = true;
+  expect(until([&] { return h.failed == "Scanner status" && !h.status.running; }),
+         "Waveform playback error must stop acquisition through the shared scanner monitor");
 }
 
 void testPolygonLifecycleAndFaultMonitor() {
@@ -336,7 +345,7 @@ void testPolygonLifecycleAndFaultMonitor() {
   expect(h.status.running && h.faults->delay_commands.load() == sent + 1,
          "A valid phase adjustment reaches UART without interrupting acquisition");
   h.faults->polygon_fault = true;
-  expect(until([&] { return h.failed == "Polygon status" && !h.status.running; }),
+  expect(until([&] { return h.failed == "Scanner status" && !h.status.running; }),
          "Polygon fault monitor must stop acquisition and report the fault");
   h.clear(); h.app.clearScannerFault();
   expect(until([&] { return h.completed == "Clear scanner fault" && h.status.mcu_ready; }),

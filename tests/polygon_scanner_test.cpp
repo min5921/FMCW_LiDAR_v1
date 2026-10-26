@@ -704,7 +704,7 @@ int main() {
     check(!bypass.setTriggerDelay(500, error) && bypass_uart->writes.empty(),
           "Bypass must not send a trigger-delay command");
     check(fmcw::createRuntimeAdapters(fmcw::AcquisitionSource::Simulator, fmcw::ScannerType::Polygon)
-              .mcu->name() == "Gecko Polygon MCU (G474 / F411)", "Scanner selection must switch the runtime adapter");
+              .mcu->name() == "Gecko Polygon MCU (H750 / G474 / F411)", "Scanner selection must switch the runtime adapter");
     fmcw::PolygonMcuState parsed;
     check(fmcw::parsePolygonStatus(uart->statusLine(), parsed, error) && parsed.mode == "GECKO" &&
           parsed.sos_per_slot == 1, "Legacy STATUS must default to GECKO fast timing");

@@ -67,14 +67,14 @@ class RuntimeWorker final : public QObject {
     scanner_timer_ = new QTimer(this);
     scanner_timer_->setInterval(500);
     connect(scanner_timer_, &QTimer::timeout, this, [this] {
-      if (!connected_ || !config_.mcu.enabled || config_.mcu.scanner_type != ScannerType::Polygon) return;
+      if (!connected_ || !config_.mcu.enabled) return;
       std::string error;
       if (!adapters_.mcu->pollStatus(error)) {
         scanner_timer_->stop();
         if (running_) stopRuntime(false, qString(error), true);
-        fail("Polygon status", qString(error));
+        fail("Scanner status", qString(error));
       } else if (running_ && !adapters_.mcu->status().scan_enabled) {
-        stopRuntime(false, "Polygon scanner stopped unexpectedly", true);
+        stopRuntime(false, "Scanner stopped unexpectedly", true);
       } else {
         publishStatus(qString(adapters_.mcu->status().device.detail));
       }
@@ -894,7 +894,7 @@ class RuntimeWorker final : public QObject {
 
   void startEdfaMonitor() {
     stopEdfaMonitor();
-    if (connected_ && config_.mcu.enabled && config_.mcu.scanner_type == ScannerType::Polygon) {
+    if (connected_ && config_.mcu.enabled) {
       scanner_timer_->start();
     }
     if (!connected_ || adapters_.edfa == nullptr ||

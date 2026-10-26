@@ -6,6 +6,7 @@
 |---|---|
 | [Alazar 지원 사양](alazar_supported_models.md) | 보드별 지원 설정과 확인 사항 |
 | [장치 프로토콜](device_protocols.md) | MCU·EDFA 등의 명령·응답 규약 |
+| [H750 v5 연결 안내](h750_v5_compatibility_ko.md) | Windows/Jetson의 WAVEFORM·GECKO 모드, PA9, 기존 MCU 호환 |
 | [실장비 검증 절차](hardware_acceptance.md) | 실제 수집·제어·성능을 확인하는 절차 |
 | [MCU 펌웨어 설명](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md) | CubeIDE 프로젝트, timer·파형·부팅 동작 |
 

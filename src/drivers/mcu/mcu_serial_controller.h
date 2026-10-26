@@ -25,11 +25,15 @@ class McuSerialController final : public IMcuController {
   bool startScan(std::string& error) override;
   bool stopScan(std::string& error) override;
   bool emergencyStop(std::string& error) override;
+  bool pollStatus(std::string& error) override;
 
  private:
   bool sendAndExpect(const std::string& command, std::string_view expected_code,
                      std::chrono::milliseconds timeout, std::string& error,
-                     const CancellationCheck& cancelled = {});
+                     const CancellationCheck& cancelled = {}, bool confirming_stop = false);
+  bool readFirmwareStatus(std::string& error, bool confirming_stop = false);
+  void invalidateWaveform(const std::string& reason);
+  bool loseConnection(const std::string& reason, std::string& error);
 
   std::shared_ptr<ISerialTransport> transport_;
   mutable std::mutex mutex_;
@@ -39,6 +43,8 @@ class McuSerialController final : public IMcuController {
   McuWaveformSnapshotPtr loaded_waveform_;
   double waveform_sample_rate_hz_ = 0.0;
   bool configured_ = false;
+  bool application_mode_supported_ = false;
+  bool connecting_ = false;
 };
 
 }  // namespace fmcw

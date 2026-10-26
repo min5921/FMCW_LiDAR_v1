@@ -6,11 +6,13 @@
 
 namespace fmcw {
 
-// Shared ASCII status used by the G474 and F411 Gecko / MEMS firmware.
+// Shared STATUS for G474/F411 Gecko and H750 dual WAVEFORM/GECKO firmware.
 struct PolygonMcuState {
   std::string state;
   std::string error;
   std::string mode = "GECKO";
+  std::string application_mode; // Empty on the original G474/F411 firmware.
+  std::uint32_t waveform_points = 0;
   std::uint32_t ready = 0, at_speed = 0, reference_hz = 0;
   std::uint32_t y_lines = 0, frame_slots = 0;
   std::uint32_t delay_us = 0, requested_delay_us = 0, sos_period_us = 0;

@@ -19,8 +19,10 @@ ATS-SDK는 `ATSApi.dll`이 로드될 때 보드를 초기화·리셋한다. 따�
 | 선택 | 동작 |
 |---|---|
 | Bypass | MCU 포트를 열지 않는다. 외부 트리거·Simulator·RAW 입력과 설정한 스캔 좌표를 사용한다. |
-| MEMS Mirror | 기존 H750 MCU. X/Y/M 파일 또는 생성 파형을 업로드한 후 START한다. |
-| Polygon | Gecko X / MEMS Y G474 또는 F411 UART MCU. MCU 내부의 고정 24라인과 복귀 blank 1슬롯을 사용한다. 파형 업로드가 필요 없다. |
+| MEMS Mirror | H750 v5 `MODE WAVEFORM` 또는 기존 H750 MCU. X/Y/M 파일 또는 생성 파형을 업로드한 후 START한다. |
+| Polygon | H750 v5 `MODE GECKO` 또는 Gecko X / MEMS Y G474/F411 UART MCU. MCU 내부의 고정 24라인과 복귀 blank 1슬롯을 사용한다. 파형 업로드가 필요 없다. |
+
+H750 통합 v5의 연결 순서·배선·오류 복구는 [H750 v5 안내](h750_v5_compatibility_ko.md)를 따른다. H750 v5의 Polygon 연결은 `STATUS → STOP → MODE GECKO → STATUS`, 파형 연결은 `STOP → MODE WAVEFORM → STATUS`다. 두 모드의 B-trigger는 **PA9**이며 UART4는 PA0(TX)/PA1(RX)다. 아래 PA1 B-trigger와 STATUS-only 연결 설명은 기존 G474/F411 대상이다.
 
 G474와 F411은 같은 Polygon 프로토콜을 사용한다. UART는 **115200 8-N-1**이며 `STATUS`, `DELAY n`, `START`, `STOP`, `CLEAR` + LF를 보낸다. 연결은 MCU가 IDLE/FAULT일 때 `STATUS` 조회로 상태·24라인·25슬롯·1.5 kHz 기준·지연값을 확인한다. Python 도구처럼 MCU가 보고한 요청·적용 지연을 PC의 현재 설정과 화면에 반영하며, 연결 과정에서 DELAY를 자동 송신하지 않는다. START/DELAY를 자동 재전송하지 않는다. 상태·ACK 불일치나 timeout에서는 연결을 무효화하고 STOP을 한 번 시도하되 정지 확인으로 표시하지 않는다.
 
@@ -34,7 +36,7 @@ G474와 F411은 같은 Polygon 프로토콜을 사용한다. UART는 **115200 8-
 
 C++의 Polygon UART 제어는 기존 Python 도구의 요청·응답 흐름을 기준으로 한다. 비교할 파일은 [F411 UART 클라이언트](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_uart.py)와 [GUI 작업 순서](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_test.py), [G474 UART 클라이언트](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_uart.py)와 [GUI 작업 순서](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_test.py)다. 한 명령의 ACK/ERR 또는 STATUS 응답을 확인한 뒤 다음 명령을 처리하고, 중간 STATUS를 START/DELAY의 ACK로 해석하지 않는다. 연결은 STATUS 조회부터 시작하고, 종료는 STOP 응답을 확인한다. Python은 프로토콜 비교용이며 C++ 드라이버가 시리얼 포트를 직접 제어한다. 이번 PC 제어 변경은 MCU 펌웨어의 명령이나 타이밍을 바꾸지 않는다.
 
-Polygon STATUS는 F411의 MODE/MEMS/YAMP 진단 필드를 포함하면 정상 응답도 255 bytes를 넘는다. Polygon 수신부는 공통 MEMS/EDFA의 짧은 응답 처리와 별도로 최대 1024 bytes의 ASCII 행과 응답 마감 시간을 제한한다. 초과·잘림·ACK 불일치가 발생하면 연결을 무효화하고 정지 미확인 상태를 유지한다. `Serial response line exceeds 255 bytes`가 표시되는 이전 PC 실행본은 갱신해야 하며, 이 오류를 MCU 지연 범위 오류로 해석하지 않는다.
+Polygon STATUS는 F411의 MODE/MEMS/YAMP 진단 필드를 포함하면 정상 응답도 255 bytes를 넘는다. H750 v5도 긴 STATUS를 사용하므로 MCU 공통 수신부에서 최대 1024 bytes의 ASCII 행과 응답 마감 시간을 제한한다. EDFA의 기존 짧은 응답 처리는 유지한다. 초과·잘림·ACK 불일치가 발생하면 연결을 무효화하고 정지 미확인 상태를 유지한다. `Serial response line exceeds 255 bytes`가 표시되는 이전 PC 실행본은 갱신해야 하며, 이 오류를 MCU 지연 범위 오류로 해석하지 않는다.
 
 `ACK:DELAY REQUESTED_US=n`은 요청 수락을 뜻한다. IDLE에서는 즉시 적용하며, 운전 중에는 이미 준비되거나 진행 중인 pulse를 유지한 뒤 다음 안전한 준비 구간에서 적용한다. 요청 시점에 따라 다음 또는 그다음 SOS부터 바뀔 수 있으므로, 화면에서 `REQUESTED_DELAY_US`와 실제 적용값 `DELAY_US`를 따로 확인한다. 두 값이 잠시 다른 것은 적용 대기 상태다.
 
@@ -113,6 +115,8 @@ MCU waveform source는 `legacy_xym_file`과 `generated_raster` 두 mode를 지�
 활성 기본 파일은 `config/waveforms/mems_xym_100ksps.txt`이며 10,388 points와 12개의 B-trigger rising edge를 가진다. Upload 전에 marker rising edge 수와 UI의 `B-scans / frame`을 비교하며 다르면 전송하지 않는다. `generated_raster` mode만 `A-scans/B-scan * B-scans/frame` 크기로 파형을 만들고 각 B-scan 첫 point에 marker를 켠다. 두 mode 모두 firmware 최대 15,000 points와 TIM6 100 kHz playback rate를 따른다. 실제 B-scan rate는 Alazar DMA buffer 완료 timestamp에서 측정한다.
 
 Host는 원본 M rising edge와 offset 적용 후 출력 M rising edge를 별도로 보관한다. 원본 edge는 waveform provenance이고, 실제 PA9로 출력되어 digitizer가 관측하는 emitted edge가 acquired line과 좌표의 anchor다. 각 DMA line은 emitted edge부터 `floor(record_index * waveform_rate / laser_sweep_rate)` sample의 X/Y를 사용하며 보간하지 않는다. 실제 command 변화량은 fast axis 판정에만 사용한다. line 증가/감소 방향은 자동 판정하지 않고 GUI/YAML의 `scan.bidirectional`을 따른다. OFF이면 모든 line을 acquisition order로 두고, ON이면 짝수 line은 정방향, 홀수 line은 B-scan `x_index`에서 한 번만 역배치한다. A-scan 내부 sample과 FFT 입력은 반전하지 않으며 azimuth/elevation은 정렬된 `x_index`/`y_index`와 configured angle range로 계산한다. 원본 X/Y command는 provenance로 유지한다.
+
+아래 Timer/output contract와 IRQ 설명은 저장소의 기존 H750 파형 펌웨어 기준이다. 통합 v5의 내부 재생·trigger DMA는 제공 ZIP을 기준으로 하며, 호스트는 같은 DATA 파형 규약과 100 kS/s 출력 속도를 사용한다.
 
 Timer/output contract:
 

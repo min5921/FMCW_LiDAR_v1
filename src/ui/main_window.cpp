@@ -1211,7 +1211,9 @@ QWidget* MainWindow::buildScanMcuPage() {
   scanner_type_->addItem("Bypass", -1);
   scanner_type_->addItem("Polygon", static_cast<int>(ScannerType::Polygon));
   scanner_type_->addItem("MEMS Mirror", static_cast<int>(ScannerType::MemsMirror));
-  scanner_type_->setToolTip("Polygon: Gecko X / MEMS Y (G474 or F411 UART). MEMS Mirror: existing H750 waveform controller.");
+  scanner_type_->setToolTip("Polygon: H750 v5 MODE GECKO, or G474/F411 Gecko firmware. "
+                           "MEMS Mirror: H750 MODE WAVEFORM or original waveform firmware. "
+                           "H750 v5 uses PA9 for the digitizer trigger in both modes.");
   polygon_delay_ = new QSpinBox(mcu);
   polygon_delay_->setObjectName("polygonDelayUs");
   polygon_delay_->setRange(1, 3739);

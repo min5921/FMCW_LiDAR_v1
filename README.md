@@ -12,6 +12,7 @@
 | 폴더와 코드 이해하기 | **[소스 설명서](docs/source/source_guide_ko.md)** → [파일별 역할 목록](docs/source/source_file_index_ko.md) |
 | 다른 Windows PC에서 개발하기 | **[Windows 시작 안내](docs/guides/windows_setup_ko.md)** |
 | Jetson에서 빌드·실행하기 | **[Jetson 배포 안내](deploy/jetson/README_KO.md)** |
+| H750 v5로 MEMS·Polygon 연결하기 | **[H750 v5 연결 안내](docs/hardware/h750_v5_compatibility_ko.md)** |
 | 설정·장비·설계 문서 찾기 | **[문서 목록](docs/README.md)** |
 
 ## 이 버전에서 할 수 있는 일

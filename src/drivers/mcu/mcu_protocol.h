@@ -9,6 +9,8 @@
 
 namespace fmcw {
 
+class ISerialTransport;
+
 inline constexpr double kMcuWaveformPointRateHz = 100000.0;
 inline constexpr std::uint32_t kMcuWaveformMaximumPoints = 15000U;
 
@@ -62,6 +64,9 @@ class McuProtocol {
   static std::string startCommand();
   static std::string stopCommand();
   static McuResponse parseResponse(std::string_view line);
+  // H750 v5 STATUS may exceed the transport's legacy 255-byte ACK limit.
+  static bool readResponseLine(ISerialTransport& transport, std::string& line,
+                               std::chrono::steady_clock::time_point deadline, std::string& error);
 };
 
 }  // namespace fmcw

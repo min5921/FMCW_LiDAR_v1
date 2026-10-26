@@ -11,6 +11,12 @@ PCD/pointcloud 파일 재생, Weight 선택, CenterPoint 추론과 검출 박스
 
 ## 1. 지원 범위
 
+H750 통합 v5는 Windows와 같은 MCU 드라이버를 사용한다. Scanner에서 MEMS Mirror를
+선택하면 `MODE WAVEFORM`, Polygon을 선택하면 `MODE GECKO`로 연결한다.
+두 모드 모두 H750 PA9를 B-trigger로 사용하며 UART4 PA0(TX)/PA1(RX), 115200 8-N-1이다.
+연결만으로 START하지 않으며 기존 F411/G474 Polygon도 지원한다.
+모드별 연결·업로드·오류 복구는 [H750 v5 안내](../../docs/hardware/h750_v5_compatibility_ko.md)를 따른다.
+
 - Qt 6.2 이상 기반 Jetson 로컬 UI
 - CUDA/cuFFT batch 처리
 - AlazarTech Linux ARM64 SDK가 설치된 경우 지원 ATS 12-bit adapter

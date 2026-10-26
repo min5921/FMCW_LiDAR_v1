@@ -1,6 +1,8 @@
 #include "drivers/mcu/mcu_protocol.h"
+#include "drivers/serial/serial_transport.h"
 
 #include <algorithm>
+#include <stdexcept>
 #include <cctype>
 #include <cmath>
 #include <fstream>
@@ -434,15 +436,17 @@ McuResponse McuProtocol::parseResponse(std::string_view line) {
     response.acknowledged = true;
     const auto comma = line.find(',');
     response.code = std::string(line.substr(4, comma == std::string_view::npos ? line.size() - 4 : comma - 4));
-    if (comma != std::string_view::npos && comma + 1 < line.size()) {
+    if (comma != std::string_view::npos) {
       try {
         const auto text = std::string(line.substr(comma + 1));
+        if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos)
+          throw std::invalid_argument("count is not an unsigned decimal");
         std::size_t consumed = 0;
         const auto count = std::stoull(text, &consumed, 10);
         if (consumed == text.size() && count <= std::numeric_limits<std::uint32_t>::max()) {
           response.count = static_cast<std::uint32_t>(count);
           response.has_count = true;
-        }
+        } else throw std::out_of_range("count exceeds uint32");
       } catch (...) {
         response.acknowledged = false;
         response.detail = "Malformed ACK count";
@@ -458,6 +462,29 @@ McuResponse McuProtocol::parseResponse(std::string_view line) {
   }
   response.detail = "Unknown MCU response: " + std::string(line);
   return response;
+}
+
+bool McuProtocol::readResponseLine(ISerialTransport& transport, std::string& line,
+    std::chrono::steady_clock::time_point deadline, std::string& error) {
+  line.clear();
+  std::size_t received = 0;
+  bool carriage_return = false;
+  while (std::chrono::steady_clock::now() < deadline) {
+    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+        deadline - std::chrono::steady_clock::now());
+    std::vector<std::uint8_t> byte;
+    if (!transport.readExact(1, byte, std::max(remaining, std::chrono::milliseconds(1)), error)) return false;
+    if (byte.size() != 1U) { error = "Invalid MCU serial byte count"; return false; }
+    const auto value = byte.front();
+    if (value == '\n') { error.clear(); return true; }
+    if (++received > 1024U) { error = "MCU response line exceeds 1024 bytes before LF"; return false; }
+    if (carriage_return) { error = "Malformed MCU response: CR must be followed by LF"; return false; }
+    if (value == '\r') { carriage_return = true; continue; }
+    if (value < 0x20U || value > 0x7eU) { error = "Non-ASCII byte in MCU response"; return false; }
+    line.push_back(static_cast<char>(value));
+  }
+  error = "MCU response line timeout";
+  return false;
 }
 
 }  // namespace fmcw

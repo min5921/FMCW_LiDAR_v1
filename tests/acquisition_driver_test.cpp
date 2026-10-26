@@ -93,6 +93,11 @@ class ScriptedSerialTransport final : public fmcw::ISerialTransport {
 
   bool readExact(std::size_t byte_count, std::vector<std::uint8_t>& data,
                  std::chrono::milliseconds, std::string& error) override {
+    if (bytes_.empty() && byte_count == 1U && !lines_.empty()) {
+      const auto reply = lines_.front() + "\n";
+      lines_.pop_front();
+      bytes_.insert(bytes_.end(), reply.begin(), reply.end());
+    }
     if (bytes_.size() < byte_count) {
       error = "scripted binary response exhausted";
       return false;
@@ -154,6 +159,8 @@ class ScriptedSerialTransport final : public fmcw::ISerialTransport {
       lines_.push_back("ACK:START");
     } else if (command == "STOP\n") {
       lines_.push_back("ACK:STOP," + std::to_string(data_count_));
+    } else if (command == "MODE WAVEFORM\n") {
+      lines_.push_back("ERR:UNKNOWN_CMD:MODE WAVEFORM");
     }
   }
 

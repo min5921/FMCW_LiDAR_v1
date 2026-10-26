@@ -41,6 +41,12 @@ target_compile_definitions(fmcw_acquisition_tests PRIVATE FMCW_TEST_SOURCE_DIR="
 
 add_test(NAME fmcw_acquisition_tests COMMAND fmcw_acquisition_tests)
 
+add_executable(fmcw_mcu_firmware_v5_tests mcu_firmware_v5_test.cpp)
+target_link_libraries(fmcw_mcu_firmware_v5_tests PRIVATE fmcw_core)
+target_compile_features(fmcw_mcu_firmware_v5_tests PRIVATE cxx_std_17)
+add_test(NAME fmcw_mcu_firmware_v5_tests COMMAND fmcw_mcu_firmware_v5_tests)
+set_tests_properties(fmcw_mcu_firmware_v5_tests PROPERTIES TIMEOUT 20)
+
 if(MSVC AND FMCW_WITH_ALAZAR AND EXISTS "${ALAZAR_SDK_LIBRARY}")
   # Keep the fake ATSApi out of all app/runtime directories. The regression test
   # preloads this DLL and never initializes the real digitizer SDK.

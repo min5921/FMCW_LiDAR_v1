@@ -82,7 +82,7 @@ function Copy-SourceTree([string]$sourcePath, [string]$targetPath) {
             # Skip local output trees before entering them; never copy MCU build caches.
             if ($item.Name -in @("Debug", "Release", "build", "__pycache__")) { continue }
             Copy-SourceTree $item.FullName (Join-Path $targetPath $item.Name)
-        } elseif ($item.Name -ne "language.settings.xml" -and $item.Extension -ne ".pyc") {
+        } elseif ($item.Name -ne "language.settings.xml" -and $item.Extension -notin @(".pyc", ".zip")) {
             Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $targetPath $item.Name)
         }
     }

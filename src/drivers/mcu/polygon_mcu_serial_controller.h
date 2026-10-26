@@ -9,7 +9,7 @@
 
 namespace fmcw {
 
-// Polygon X / MEMS Y uses firmware-owned rows, not the H750 DATA/LOAD_DONE protocol.
+// Polygon uses the built-in GECKO rows; H750 v5 selects that application mode.
 class PolygonMcuSerialController final : public IMcuController {
  public:
   explicit PolygonMcuSerialController(std::shared_ptr<ISerialTransport> transport =
@@ -47,6 +47,7 @@ class PolygonMcuSerialController final : public IMcuController {
   McuStatus status_;
   PolygonMcuState state_;
   bool configured_ = false;
+  bool connection_verified_ = false;
   bool delay_pending_ = false;
   std::uint32_t previous_delay_us_ = 0;
 };

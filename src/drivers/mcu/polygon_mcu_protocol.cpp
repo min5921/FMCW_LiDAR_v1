@@ -51,12 +51,21 @@ bool parsePolygonStatus(std::string_view line, PolygonMcuState& state, std::stri
   };
   // Older Gecko firmware omitted these fields; its timing was one SOS per slot.
   if (const auto found = fields.find("MODE"); found != fields.end()) parsed.mode = found->second;
+  if (has_any({"APP_MODE", "WAVE_POINTS"})) {
+    const auto mode = fields.find("APP_MODE");
+    if (mode == fields.end() || (mode->second != "WAVEFORM" && mode->second != "GECKO") ||
+        !read_number("WAVE_POINTS", parsed.waveform_points) || parsed.waveform_points > 15000U)
+      return fail();
+    parsed.application_mode = mode->second;
+    if ((parsed.application_mode == "WAVEFORM") != (parsed.mode == "WAVEFORM")) return fail();
+  }
   if (fields.count("SOS_PER_SLOT") && !read_number("SOS_PER_SLOT", parsed.sos_per_slot)) return fail();
   if (parsed.ready > 1 || parsed.at_speed > 1 || parsed.power_command > 1 ||
       parsed.shutdown_pending > 1 || parsed.reference_hz != 1500 || parsed.y_lines != 24 ||
       parsed.frame_slots != 25 || parsed.delay_us < 1 || parsed.delay_us > 3739 ||
       parsed.requested_delay_us < 1 || parsed.requested_delay_us > 3739 ||
-      (parsed.mode != "GECKO" && parsed.mode != "MEMS_ONLY") ||
+      (parsed.mode != "GECKO" && parsed.mode != "MEMS_ONLY" &&
+       !(parsed.mode == "WAVEFORM" && parsed.application_mode == "WAVEFORM")) ||
       parsed.sos_per_slot < 1 || parsed.sos_per_slot > 65535) return fail();
 
   // Match the tester's parse_status groups: absent extension groups belong to
