@@ -2,7 +2,7 @@
 
 **계측 데이터를 받아 FFT로 거리·속도를 계산하고, 그래프·실시간 3D로 확인하며 저장하는 기본 프로그램입니다.**
 
-Windows와 Jetson은 Basic의 공통 소스를 사용합니다. 기본 브랜치는 `main`, 다음 변경을 함께 검증하는 브랜치는 `develop`입니다. [제품별 브랜치와 작업 폴더](docs/guides/workspaces_ko.md)에서 CenterPoint와 PCDReplay도 찾을 수 있습니다.
+Windows와 Jetson은 Basic의 공통 소스를 사용합니다. **계측·RAW 재생은 `main`**, **PCD 파일 재생은 `pcd-replay`**, **객체 탐지는 `centerpoint`**에서 시작하세요.
 
 ## 처음 오셨나요?
 
@@ -15,15 +15,68 @@ Windows와 Jetson은 Basic의 공통 소스를 사용합니다. 기본 브랜치
 | H750 v5로 MEMS·Polygon 연결하기 | **[H750 v5 연결 안내](docs/hardware/h750_v5_compatibility_ko.md)** |
 | 설정·장비·설계 문서 찾기 | **[문서 목록](docs/README.md)** |
 
-## 이 버전에서 할 수 있는 일
+## 브랜치 구성
+
+GitHub 기본 브랜치는 `main`입니다. Basic은 한 작업 폴더에서 `main`과 `develop`을 전환해 사용합니다. CenterPoint와 PCDReplay는 각각 별도 작업 폴더에서 관리합니다.
+
+| 브랜치 | 언제 사용하나요? | 작업 폴더 | Windows 빌드 프리셋 |
+|---|---|---|---|
+| [`main`](https://github.com/min5921/FMCW_LiDAR_v1/tree/main) | Basic 빌드·배포, 실시간 계측, FFT, 3D 표시, 저장, RAW 재생 | `FMCW_LiDAR` | `windows-base` |
+| [`develop`](https://github.com/min5921/FMCW_LiDAR_v1/tree/develop) | Basic의 새 기능과 MCU 연동 변경을 통합·시험 | `FMCW_LiDAR` | `windows-base` |
+| [`centerpoint`](https://github.com/min5921/FMCW_LiDAR_v1/tree/centerpoint) | 계측 또는 파일 입력으로 CenterPoint 객체 탐지. 모델 가중치와 CUDA·cuDNN 필요 | `FMCW_LiDAR_CenterPoint` | `windows-centerpoint` |
+| [`pcd-replay`](https://github.com/min5921/FMCW_LiDAR_v1/tree/pcd-replay) | 계측 기능과 저장된 PCD·점군 파일 재생. 객체 탐지 제외 | `FMCW_LiDAR_PCDReplay` | `windows-pcd` |
+
+### 제품이 나뉜 과정
+
+아래는 Git 이력에서 제품별 분기점만 추린 그림입니다. 같은 조상에서 출발한 제품도 이후 추가된 기능과 보드 지원 범위가 다릅니다.
+
+```text
+803da89  v2 공통 수정
+├── centerpoint  객체 탐지
+└── f4a0938  점군 재생 분리와 3D 카메라 수정
+    ├── pcd-replay  점군 파일 재생
+    └── Basic  계측·RAW 재생·스캐너 제어
+        ├── main     빌드·배포 기준
+        └── develop  다음 변경 통합·검증
+```
+
+- **Basic**에서 [MCU 통신](src/drivers/mcu/)과 [보드별 펌웨어](src/firmware/mcu/)를 함께 관리합니다. H750 v5·F411·G474는 보드별 폴더로 구분합니다.
+- **CenterPoint**의 탐지 코드는 [`src/detection/`](https://github.com/min5921/FMCW_LiDAR_v1/tree/centerpoint/src/detection), **PCDReplay**의 재생 코드는 [`src/storage/point_cloud_replay.cpp`](https://github.com/min5921/FMCW_LiDAR_v1/blob/pcd-replay/src/storage/point_cloud_replay.cpp)에서 시작합니다.
+- **Basic 변경 사항**은 `develop`에서 검증한 뒤 `main`에 반영합니다. 여러 제품에 필요한 수정은 해당 커밋만 `git cherry-pick <commit>`으로 가져와 각 제품에서 테스트합니다.
+
+현재 폴더와 브랜치는 `git worktree list`로 확인합니다. 새 PC에서 제품별 폴더를 만들 때는 [작업 공간 설정 안내](docs/guides/workspaces_ko.md)를 따르세요.
+
+<details>
+<summary>이전 브랜치 이름과 보관 이력 보기 (<code>codex/*</code> · <code>archive/*</code>)</summary>
+
+기존 문서나 작업 폴더에서 아래의 옛 이름이 보이면 새 작업에는 오른쪽 브랜치를 사용하세요.
+
+| GitHub에 남겨 둔 이전 이름 | 현재 사용처 |
+|---|---|
+| [`codex/fmcw-base`](https://github.com/min5921/FMCW_LiDAR_v1/tree/codex/fmcw-base) | Basic 배포는 `main`, 개발은 `develop` |
+| [`codex/centerpoint`](https://github.com/min5921/FMCW_LiDAR_v1/tree/codex/centerpoint) | 객체 탐지는 `centerpoint` |
+| [`codex/pcd-replay`](https://github.com/min5921/FMCW_LiDAR_v1/tree/codex/pcd-replay) | 점군 파일 재생은 `pcd-replay` |
+
+| 보관 브랜치 | 보존한 시점과 내용 |
+|---|---|
+| [`archive/main-remote-20260821`](https://github.com/min5921/FMCW_LiDAR_v1/tree/archive/main-remote-20260821) | `5a820da` · Basic 전환 직전 GitHub의 `main` |
+| [`archive/main-v2`](https://github.com/min5921/FMCW_LiDAR_v1/tree/archive/main-v2) | `f5e63ef` · 이전 로컬 `main`의 FMCW LiDAR v2 |
+| [`archive/fmcw-base`](https://github.com/min5921/FMCW_LiDAR_v1/tree/archive/fmcw-base) | `fe46cc1` · H750 v5 보드 소스를 추가하기 직전의 Basic. 호스트의 v5 통신 지원 포함 |
+| [`archive/jetson-centerpoint-v1`](https://github.com/min5921/FMCW_LiDAR_v1/tree/archive/jetson-centerpoint-v1) | `fe8ac2d` · 초기 CenterPoint와 Waymo 점군 탐지 데모 |
+| [`archive/pcd-replay-only`](https://github.com/min5921/FMCW_LiDAR_v1/tree/archive/pcd-replay-only) | `f4a0938` · 탐지와 점군 재생을 분리하고 3D 투영·회전 조작을 수정한 시점 |
+| [`archive/pointcloud-fusion`](https://github.com/min5921/FMCW_LiDAR_v1/tree/archive/pointcloud-fusion) | `66c90d3` · 점군 융합과 GPU 렌더러 |
+| [`archive/ros-noetic-deploy`](https://github.com/min5921/FMCW_LiDAR_v1/tree/archive/ros-noetic-deploy) | `8426d4a` · ROS Noetic 배포 구성 |
+
+Fusion과 ROS 보관 브랜치에는 마지막 커밋까지 들어 있습니다. 원래 작업 폴더의 미커밋 변경은 로컬에 남아 있습니다.
+
+</details>
+
+## Basic에서 할 수 있는 일
 
 - **입력:** Alazar 계측 보드, 시뮬레이터, 저장된 RAW 재생
 - **처리:** CPU FFTW 또는 GPU CUDA/cuFFT, 피크·거리·속도 계산
 - **표시:** 시간 파형, FFT, 피크 분석, 거리·속도, B-scan, 실시간 3D 점군
 - **연결·출력:** MCU·EDFA 제어, RAW·처리 결과 저장, UDP 전송
-
-PCD 파일 열기·재생은 **PCDReplay**, 모델 가중치·객체 탐지는 **CenterPoint** 작업 공간에서 개발합니다.
-[세 프로젝트의 범위와 브랜치](docs/guides/workspaces_ko.md)를 확인하세요.
 
 ## 실행하기
 
