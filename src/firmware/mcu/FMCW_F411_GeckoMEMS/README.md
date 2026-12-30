@@ -11,6 +11,7 @@ PA4는 WeAct 옵션 SPI Flash CS라 High로 유지한다. PA5/PA7의 SPI 배선�
 - [배선표](docs/wiring_ko.md)
 - [SOS 동기 갱신과 로직 애널라이저 측정](docs/sos_commit_ko.md)
 - [Y축 범위 조절](docs/y_range_ko.md)
+- [Vref 정지 원인 비교용 QUIET·REPEAT](diagnostics/vref_compare/README_ko.md) · 두 진단 빌드는 Y를 중앙에 고정한다.
 - [CubeMX 설정](FMCW_F411_GeckoMEMS.ioc)
 - 시작점: `Core/Src/main.c`, `Core/Src/app.c`, `Core/Src/board_f411.c`
 - 프로파일: `Core/Inc/board_profile.h`, `Core/Src/board_profile.c`
