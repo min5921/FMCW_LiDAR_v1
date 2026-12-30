@@ -7,4 +7,4 @@
 현재 기본 제품의 CMake는 이 소스와 테스트를 빌드하지 않습니다. 독립적으로 빌드하는 배포본도 아닙니다.
 
 CenterPoint 기능을 수정하거나 실행하려면 별도 `FMCW_LiDAR_CenterPoint` 작업 공간의
-`codex/centerpoint` 브랜치를 사용하세요. 이 작업에서 그 작업 공간은 변경하지 않았습니다.
+`centerpoint` 브랜치를 사용하세요.

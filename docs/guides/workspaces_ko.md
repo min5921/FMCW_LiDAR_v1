@@ -1,19 +1,20 @@
 # 세 프로젝트 작업 공간 관리
 
-분리일: 2026-09-22. 한 Git 저장소의 **서로 다른 브랜치를 서로 다른 worktree 폴더에서** 관리한다.
+한 Git 저장소에서 제품별로 작업 폴더(worktree)를 분리한다. GitHub 기본 브랜치 `main`에는 Basic이 들어 있다.
 
 | 프로젝트 폴더 | 전용 브랜치 | 범위 | Windows preset |
 |---|---|---|---|
-| `FMCW_LiDAR` | `codex/fmcw-base` | Alazar/MCU/EDFA 계측, FFT, Live 3D, 저장, RAW 재생. 탐지와 PCD 파일 재생 UI 제외 | `windows-base` |
-| `FMCW_LiDAR_CenterPoint` | `codex/centerpoint` | 기본 계측과 CenterPoint 객체 탐지, 파일 입력 | `windows-centerpoint` |
-| `FMCW_LiDAR_PCDReplay` | `codex/pcd-replay` | 계측 기능 유지 + PCD/pointcloud 재생, 객체 탐지 제외 | `windows-pcd` |
+| `FMCW_LiDAR` | `main` · `develop` | Alazar/MCU/EDFA 계측, FFT, Live 3D, 저장, RAW 재생. 탐지와 PCD 파일 재생 UI 제외 | `windows-base` |
+| `FMCW_LiDAR_CenterPoint` | `centerpoint` | 기본 계측과 CenterPoint 객체 탐지, 파일 입력 | `windows-centerpoint` |
+| `FMCW_LiDAR_PCDReplay` | `pcd-replay` | 계측 기능 유지 + PCD/pointcloud 재생, 객체 탐지 제외 | `windows-pcd` |
 
 각 폴더의 `*.code-workspace` 파일을 별도 VS Code 창으로 열거나, 사용하는 개발 도구에 각 폴더를 별도 프로젝트로 등록한다.
 세 폴더를 하나의 작업 루트로 열어 동시에 수정하는 대신, 작업할 버전의 폴더 하나를 연다.
 
 ## 코드와 변경 공유
 
-- `main`은 과거 통합 이력 `f5e63ef`에 보존했다. 현재 세 제품의 기본 작업 브랜치로 사용하지 않는다.
+- Basic을 빌드하거나 배포할 때는 `main`을 기준으로 한다. 다음 기능은 `develop`에서 통합·시험한 뒤 검증한 변경을 `main`에 반영한다.
+- H750 v5, F411, G474의 [펌웨어](../../src/README.md)는 `src/firmware/mcu/` 아래에서 보드별로 관리한다.
 - 최신 R1~R10 안정화 수정은 기존 `803da89`와 동일함을 확인하고 세 프로젝트에 유지했다.
 - 기본/PCD 버전은 `f4a0938`의 3D 카메라 수정도 유지한다. 기본 버전은 여기서 PCD 재생 UI와 명령행 파일 열기를 제거했다.
 - CenterPoint는 `803da89`를 기준으로 한다. 예전 `fe8ac2d`에 머물던 CenterPoint 폴더에 최신 runtime/저장/정지/재생 수정을 반영했다.
@@ -89,20 +90,25 @@ ctest --preset windows-centerpoint
 
 ## 다른 PC로 가져오기
 
-세 전용 브랜치를 GitHub에 푸시한 뒤 사용할 절차다. 로컬 브랜치만 만든 상태에서는 새 PC에서 받을 수 없다.
+새 PC에서 Basic만 사용하면 처음 두 명령으로 충분하다. 개발 브랜치와 별도 제품 폴더는 필요한 항목만 추가한다.
 
 ```powershell
-git clone --branch codex/fmcw-base https://github.com/min5921/FMCW_LiDAR_v1.git FMCW_LiDAR
+git clone --branch main https://github.com/min5921/FMCW_LiDAR_v1.git FMCW_LiDAR
 Set-Location FMCW_LiDAR
-git worktree add -b codex/centerpoint ../FMCW_LiDAR_CenterPoint origin/codex/centerpoint
-git worktree add -b codex/pcd-replay ../FMCW_LiDAR_PCDReplay origin/codex/pcd-replay
+git branch --track develop origin/develop
+git worktree add --track -b centerpoint ../FMCW_LiDAR_CenterPoint origin/centerpoint
+git worktree add --track -b pcd-replay ../FMCW_LiDAR_PCDReplay origin/pcd-replay
 ```
 
-각 폴더에서 본인 브랜치를 pull/push한다. 전체 branch push나 강제 push는 사용하지 않는다.
+Basic에서 개발할 때는 변경 사항을 먼저 확인한 뒤 `git switch develop`으로 전환한다. 각 폴더에서 본인 브랜치를 pull/push한다. 전체 branch push나 강제 push는 사용하지 않는다.
 
 ## 보존한 이력과 복구 자료
 
-- 옛 `main`, `codex/jetson-centerpoint-v1`, `codex/pcd-replay-only` 브랜치를 보존했다.
+- `archive/main-remote-20260821`은 전환 직전 GitHub의 `main`(`5a820da`), `archive/main-v2`는 이전 로컬 `main`(`f5e63ef`)이다.
+- `archive/fmcw-base`는 H750 v5 소스를 추가하기 직전의 Basic(`fe46cc1`)이다.
+- `archive/jetson-centerpoint-v1`과 `archive/pcd-replay-only`에는 초기 제품 분리 이력을 보관한다.
+- `archive/pointcloud-fusion`과 `archive/ros-noetic-deploy`에는 각 작업 폴더에서 마지막으로 커밋한 상태만 보관한다. 미커밋 작업은 원래 PC에 남아 있다.
+- GitHub의 기존 `codex/fmcw-base`, `codex/centerpoint`, `codex/pcd-replay`는 이전 이력을 찾을 때 사용한다. 새 작업은 위 표의 브랜치에서 진행한다.
 - `FMCW_LiDAR_PointCloudFusion`은 이전 merge 충돌과 staged 변경을 그대로 보존한 과거 작업 공간이다. 현재 세 제품의 작업 폴더가 아니다.
 - `FMCW_LiDAR_ROS` 역시 과거 보조 작업 공간으로 보존했다. 현재 ROS 수신 코드는 제품 소스의 `Ros_project/`에도 있다.
 - 분리 전 전체 ref bundle, working/staged patch, 변경 파일 사본·SHA256은 기본 폴더의 `build/package_archive/2026-09-22/workspace-separation-backup/`에 있다.

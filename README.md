@@ -2,13 +2,13 @@
 
 **계측 데이터를 받아 FFT로 거리·속도를 계산하고, 그래프·실시간 3D로 확인하며 저장하는 기본 프로그램입니다.**
 
-현재 작업 공간은 `FMCW_LiDAR`, 전용 브랜치는 `codex/fmcw-base`입니다. Windows와 Jetson이 공통 소스를 사용합니다.
+Windows와 Jetson은 Basic의 공통 소스를 사용합니다. 기본 브랜치는 `main`, 다음 변경을 함께 검증하는 브랜치는 `develop`입니다. [제품별 브랜치와 작업 폴더](docs/guides/workspaces_ko.md)에서 CenterPoint와 PCDReplay도 찾을 수 있습니다.
 
 ## 처음 오셨나요?
 
 | 하고 싶은 일 | 여기서 시작하세요 |
 |---|---|
-| 지금 프로그램 실행하기 | 이 폴더의 **[RUN.cmd](RUN.cmd)** 더블클릭 |
+| 패키지가 있는 PC에서 실행하기 | **[RUN.cmd](RUN.cmd)** 더블클릭 → [장비 연결과 구동 순서](docs/guides/basic_operation_ko.md) |
 | 폴더와 코드 이해하기 | **[소스 설명서](docs/source/source_guide_ko.md)** → [파일별 역할 목록](docs/source/source_file_index_ko.md) |
 | 다른 Windows PC에서 개발하기 | **[Windows 시작 안내](docs/guides/windows_setup_ko.md)** |
 | Jetson에서 빌드·실행하기 | **[Jetson 배포 안내](deploy/jetson/README_KO.md)** |
@@ -75,7 +75,7 @@ SDK 경로 설정과 VS Code의 헤더 인식 문제는 [Windows 시작 안내](
 | `data/`, `outputs/` | 측정·재생 데이터와 실행 결과 |
 | `build/package/` | 현재 배포본 |
 | `build/package_archive/`, `build/reports/` | 이전 배포본 / 검증·작업 기록 |
-| [MCU 펌웨어](src/firmware/mcu/FMCW_LiDAR_MCU/README.md) | STM32CubeIDE에서 따로 빌드하는 보드 코드 |
+| [H750 v5](src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) · [F411](src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) · [G474](src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) | 보드별 펌웨어와 시험 도구. [기존 H750 파형 프로젝트](src/firmware/mcu/FMCW_LiDAR_MCU/README.md)도 보관합니다. |
 | `Ros_project/`, `hardware/`, `legacy/` | ROS 수신 코드, 하드웨어 자료, 과거 원본 |
 
 ## 확인된 상태

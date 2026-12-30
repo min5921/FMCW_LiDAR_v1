@@ -1,7 +1,7 @@
 # Basic 작업 공간
 
 - 폴더: `FMCW_LiDAR`
-- 브랜치: `codex/fmcw-base`
+- Basic 기준 브랜치는 `main`, 개발·검증 브랜치는 `develop`입니다.
 - 목적: 기본 계측 · FFT · Live 3D 표시 · 저장 · RAW 재생
 - 실행: 루트의 `RUN.cmd` 더블클릭
 - Windows preset: `windows-base` (Alazar ATS + CUDA FFT + FFTW)

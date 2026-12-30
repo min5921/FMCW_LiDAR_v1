@@ -2,7 +2,7 @@
 
 [프로젝트 첫 화면](../../README.md) · [전체 문서](../README.md)
 
-현재 기본 제품 `codex/fmcw-base`를 빌드하는 절차입니다.
+Basic의 `main`을 기준으로 빌드하는 절차입니다. 다음 변경을 시험할 때는 `develop`에서도 같은 프리셋을 사용합니다.
 명령은 프로젝트 루트 `FMCW_LiDAR`에서 실행합니다. 아래 SDK 경로는 이 PC에서 확인한 예시이므로 다른 PC에서는 설치 위치에 맞춥니다.
 
 ## 1. 필요한 도구
@@ -24,7 +24,7 @@ Git으로 다른 PC에 전달하려는 변경은 해당 제품 브랜치에 커�
 새 작업 폴더가 없는 위치에서 다음과 같이 가져옵니다.
 
 ```powershell
-git clone --branch codex/fmcw-base https://github.com/min5921/FMCW_LiDAR_v1.git FMCW_LiDAR
+git clone --branch main https://github.com/min5921/FMCW_LiDAR_v1.git FMCW_LiDAR
 Set-Location FMCW_LiDAR
 git branch --show-current
 git status --short --branch

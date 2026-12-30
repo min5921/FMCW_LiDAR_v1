@@ -11,4 +11,4 @@
 | [Waymo 점군 데모](waymo_point_cloud_demo.md) | Waymo 변환·점군·객체 탐지 참고 |
 | [PCD 재생 분리 기록](pcd_replay_worktree.md) | 초기 PCD 작업 공간의 범위·검증. 문서의 옛 브랜치명은 당시 기록 |
 
-현재 제품 브랜치는 `codex/fmcw-base`, `codex/centerpoint`, `codex/pcd-replay`입니다.
+Basic은 `main`과 `develop`, CenterPoint는 `centerpoint`, PCDReplay는 `pcd-replay`에서 관리합니다.

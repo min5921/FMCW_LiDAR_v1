@@ -1,6 +1,6 @@
 # PCD Replay Worktree
 
-> 초기 PCD 분리 당시의 기록입니다. 아래의 `codex/pcd-replay-only`는 옛 브랜치이며 현재 작업 브랜치는 `codex/pcd-replay`입니다. [현재 작업 공간 안내](../guides/workspaces_ko.md)를 따르세요.
+> 초기 PCD 분리 당시의 기록입니다. 아래의 `codex/pcd-replay-only`는 옛 브랜치이며 현재 작업 브랜치는 `pcd-replay`입니다. [현재 작업 공간 안내](../guides/workspaces_ko.md)를 따르세요.
 
 ## Scope
 
