@@ -31,6 +31,12 @@ FMCW_LiDAR/
     EDFA-Amplifier-V20240219/
     Waveform converter/
     centerpoint_reference/
+    firmware/
+      mcu/
+        FMCW_F411_GeckoMEMS/
+        FMCW_G474_GeckoMEMS/
+        FMCW_LiDAR_MCU/
+        docs/
   outputs/
   Ros_project/
     src/
@@ -65,10 +71,6 @@ FMCW_LiDAR/
     firmware/
       mcu/
         FMCW_H750_GeckoMEMS/
-        FMCW_F411_GeckoMEMS/
-        FMCW_G474_GeckoMEMS/
-        FMCW_LiDAR_MCU/
-        docs/
   tests/
     support/
       config_prototypes/
@@ -78,16 +80,16 @@ FMCW_LiDAR/
 
 ## MCU 버전 확인
 
-Basic의 [호스트 제어 코드](../../src/drivers/mcu/)와 [보드별 CubeIDE 프로젝트](../../src/firmware/mcu/)를 구분한다. 아래 커밋은 각 프로젝트의 `Core/` 소스가 처음 들어온 시점이다. 각 버전의 전체 변경 이력은 해당 폴더에서 확인한다.
+Basic의 [호스트 제어 코드](../../src/drivers/mcu/)는 그대로 유지한다. 새 스캐너 기능은 [H750 V5](../../src/firmware/mcu/)에서 개발한다. 아래 커밋은 경로 이동 전을 포함해 각 프로젝트의 `Core/` 소스가 처음 들어온 시점이다.
 
 | 프로젝트 | 관리 구분 | Basic 스캐너 | 부팅 메시지의 버전 식별자 | 최초 수록 커밋 |
 |---|---|---|---|---|
 | [FMCW_H750_GeckoMEMS](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) | H750 V5 통합 개발·검증 기준 | MEMS Mirror · Polygon | `FMCW_H750_GECKO_V5` | `8f4fcfa` |
-| [FMCW_F411_GeckoMEMS](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) | Legacy · F411 V3 | Polygon | `FMCW_F411_GECKO_V3` | `baad094` |
-| [FMCW_G474_GeckoMEMS](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) | Legacy · G474 V13 | Polygon | `FMCW_G474_GECKO_V13` | `baad094` |
-| [FMCW_LiDAR_MCU](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md) | Legacy · 구형 H750 | MEMS Mirror | 별도 프로젝트로 구분 | `782b1db` |
+| [FMCW_F411_GeckoMEMS](../../legacy/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) | Legacy · F411 V3 | Polygon | `FMCW_F411_GECKO_V3` | `baad094` |
+| [FMCW_G474_GeckoMEMS](../../legacy/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) | Legacy · G474 V13 | Polygon | `FMCW_G474_GECKO_V13` | `baad094` |
+| [FMCW_LiDAR_MCU](../../legacy/firmware/mcu/FMCW_LiDAR_MCU/README.md) | Legacy · 구형 H750 | MEMS Mirror | 별도 프로젝트로 구분 | `782b1db` |
 
-Legacy는 기존 장비와의 호환성을 유지하는 프로젝트다. 프로젝트 위치는 `src/firmware/mcu/`에 그대로 둔다.
+[Legacy MCU 안내](../../legacy/firmware/mcu/README.md)에서 CubeIDE에 다시 등록하는 방법과 이전 버전 태그의 경로를 확인할 수 있다. 이동 전 이력은 `git log --follow -- legacy/firmware/mcu/FMCW_F411_GeckoMEMS/Core/Src/main.c`처럼 파일을 지정해 확인한다.
 
 Gecko 프로젝트의 UART 부팅 로그에서 `BOOT:` 뒤의 식별자를 확인한다. 뒤에 붙는 `FAST`와 `SLOW100`은 빌드 옵션이다. H750 V5의 `WAVEFORM`과 `GECKO`는 같은 펌웨어에서 선택하는 실행 모드다.
 
@@ -154,6 +156,7 @@ legacy converter에 보관된 원본을 실제 GUI에서 사용할 때는 활성
 ```text
 legacy/fmcw_lidar_v2_legacy/
 legacy/MEMS_control_v3/
+legacy/firmware/mcu/
 legacy/EDFA-Amplifier-V20240219/
 legacy/centerpoint_reference/
 ```
@@ -163,8 +166,7 @@ legacy/centerpoint_reference/
 - 원본 비교 기준으로 둔다.
 - 직접 수정하지 않는다.
 - 새 구조로 옮길 때는 `src/`로 복사하거나 새로 정리한다.
-- MCU/STM32 관련 기존 코드는 `legacy/MEMS_control_v3/`에서 참조하고, 새 firmware/protocol 정리는 `src/firmware/mcu/`에 둔다.
-- CubeMX/CubeIDE 프로젝트는 `src/firmware/mcu/` 아래에서 보드별 폴더로 구분한다.
+- F411 V3, G474 V13, 구형 H750의 CubeIDE 프로젝트와 F411 배선 자료는 `legacy/firmware/mcu/`에 둔다. 초기 MEMS 제어 원본은 `legacy/MEMS_control_v3/`에 보관한다.
 - EDFA vendor controller, FTDI driver, command PDF는 `legacy/EDFA-Amplifier-V20240219/`에서 참조하고, 새 EDFA 제어 코드는 `src/drivers/edfa/`에 둔다.
 
 ### `outputs/`
@@ -208,8 +210,6 @@ legacy/centerpoint_reference/
 - `storage/`: raw/point writer, 비동기 저장과 processing history
 - `drivers/replay/`: 저장된 raw를 digitizer interface로 재생
 - `firmware/mcu/FMCW_H750_GeckoMEMS/`는 H750 v5의 GECKO·WAVEFORM 통합 펌웨어와 Python 도구를 담는다.
-- `firmware/mcu/FMCW_LiDAR_MCU/`는 기존 H750 파형 재생 프로젝트다.
-- `firmware/mcu/FMCW_F411_GeckoMEMS/`와 `firmware/mcu/FMCW_G474_GeckoMEMS/`는 각각 F411, G474용 Polygon 프로젝트다.
 
 ### `tests/`
 

@@ -34,7 +34,7 @@ G474와 F411은 같은 Polygon 프로토콜을 사용한다. UART는 **115200 8-
 
 정지 상태에서 `Apply Setup`으로 PC의 계측·통신 설정을 적용한다. 이 동작은 MCU 지연을 자동 변경하지 않으며, 재연결하면 STATUS의 현재 지연을 다시 읽는다. 예를 들어 프로필에 500 us가 저장되어 있어도 MCU가 3300 us를 보고하면 3300 us를 현재 설정으로 받아들인다. 지연을 바꾸려면 연결 후 `Scan / MCU`에서 원하는 값을 입력하고 **Send Delay**를 눌러 UART `DELAY <절대값>`을 명시적으로 보낸다. 연결된 정지 상태 또는 수집 중에 MCU 범위인 **1~3739 us**를 조정할 수 있다. 저장 중에는 RAW metadata와 실제 설정이 달라지지 않도록 변경을 차단한다. 다른 미적용 설정이 있으면 먼저 `Apply Setup`을 완료해야 한다.
 
-C++의 Polygon UART 제어는 기존 Python 도구의 요청·응답 흐름을 기준으로 한다. 비교할 파일은 [F411 UART 클라이언트](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_uart.py)와 [GUI 작업 순서](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_test.py), [G474 UART 클라이언트](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_uart.py)와 [GUI 작업 순서](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_test.py)다. 한 명령의 ACK/ERR 또는 STATUS 응답을 확인한 뒤 다음 명령을 처리하고, 중간 STATUS를 START/DELAY의 ACK로 해석하지 않는다. 연결은 STATUS 조회부터 시작하고, 종료는 STOP 응답을 확인한다. Python은 프로토콜 비교용이며 C++ 드라이버가 시리얼 포트를 직접 제어한다. 이번 PC 제어 변경은 MCU 펌웨어의 명령이나 타이밍을 바꾸지 않는다.
+C++의 Polygon UART 제어는 기존 Python 도구의 요청·응답 흐름을 기준으로 한다. 비교할 파일은 [F411 UART 클라이언트](../../legacy/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_uart.py)와 [GUI 작업 순서](../../legacy/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_test.py), [G474 UART 클라이언트](../../legacy/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_uart.py)와 [GUI 작업 순서](../../legacy/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_test.py)다. 한 명령의 ACK/ERR 또는 STATUS 응답을 확인한 뒤 다음 명령을 처리하고, 중간 STATUS를 START/DELAY의 ACK로 해석하지 않는다. 연결은 STATUS 조회부터 시작하고, 종료는 STOP 응답을 확인한다. Python은 프로토콜 비교용이며 C++ 드라이버가 시리얼 포트를 직접 제어한다. 이번 PC 제어 변경은 MCU 펌웨어의 명령이나 타이밍을 바꾸지 않는다.
 
 Polygon STATUS는 F411의 MODE/MEMS/YAMP 진단 필드를 포함하면 정상 응답도 255 bytes를 넘는다. H750 v5도 긴 STATUS를 사용하므로 MCU 공통 수신부에서 최대 1024 bytes의 ASCII 행과 응답 마감 시간을 제한한다. EDFA의 기존 짧은 응답 처리는 유지한다. 초과·잘림·ACK 불일치가 발생하면 연결을 무효화하고 정지 미확인 상태를 유지한다. `Serial response line exceeds 255 bytes`가 표시되는 이전 PC 실행본은 갱신해야 하며, 이 오류를 MCU 지연 범위 오류로 해석하지 않는다.
 
@@ -50,7 +50,7 @@ STOP·STATUS 응답 실패 뒤 포트가 닫히면 마지막 `scan_enabled` 값�
 
 STATUS의 `MODE=GECKO`가 Polygon 수집 대상이다. `MODE=MEMS_ONLY`는 외부 SOS와 B-trigger를 사용하지 않는 펌웨어 진단 모드이므로, 이 모드로 구동 중인 MCU에는 Polygon 연결을 진행하지 않는다. 진단 종료 후 IDLE/FAULT에 남은 MODE 표시는 허용하며, 필요한 오류 해제 후 일반 `START`가 GECKO 동기 스캔을 선택한다. 이 선택 필드가 없는 이전 펌웨어는 `MODE=GECKO`, `SOS_PER_SLOT=1`로 해석한다.
 
-펌웨어 상세와 실측 절차는 [G474 Gecko MCU README](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md), [F411 Gecko MCU README](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md)를 따른다. F411도 별도 USB-UART 어댑터의 RX를 PA9 TX에, TX를 PA10 RX에 연결한다. 보드 USB-C는 현재 펌웨어의 명령 포트가 아니다. G474에서 F411로 교체할 때 MEMS CS와 FCLK1 배선 변경은 [F411 배선표](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/docs/wiring_ko.md)를 확인한다.
+펌웨어 상세와 실측 절차는 [G474 Gecko MCU README](../../legacy/firmware/mcu/FMCW_G474_GeckoMEMS/README.md), [F411 Gecko MCU README](../../legacy/firmware/mcu/FMCW_F411_GeckoMEMS/README.md)를 따른다. F411도 별도 USB-UART 어댑터의 RX를 PA9 TX에, TX를 PA10 RX에 연결한다. 보드 USB-C는 현재 펌웨어의 명령 포트가 아니다. G474에서 F411로 교체할 때 MEMS CS와 FCLK1 배선 변경은 [F411 배선표](../../legacy/firmware/mcu/FMCW_F411_GeckoMEMS/docs/wiring_ko.md)를 확인한다.
 
 ### 실제 MEMS Y 범위와 표시 각도
 
@@ -99,7 +99,7 @@ Polygon의 `MEMS Y range (normalized)`와 **Send Y Range**는 Python F411 검증
 
 ## MCU UART
 
-기존 H750 파형 프로젝트 `src/firmware/mcu/FMCW_LiDAR_MCU/`와 [H750 v5](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md)의 WAVEFORM 모드는 기존 STM32 파형 전송 규약을 유지한다.
+기존 H750 파형 프로젝트 `legacy/firmware/mcu/FMCW_LiDAR_MCU/`와 [H750 v5](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md)의 WAVEFORM 모드는 기존 STM32 파형 전송 규약을 유지한다.
 
 - framing: UTF-8/ASCII text, LF 종료, CR은 무시
 - `CLR` -> `ACK:CLR`

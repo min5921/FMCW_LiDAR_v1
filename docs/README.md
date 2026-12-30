@@ -15,9 +15,9 @@
 | 3D 격자의 미터 간격·밝기·확대 | [3D 화면 조작](guides/point_cloud_view_ko.md) |
 | Jetson 빌드·배포 | [Jetson 매뉴얼](../deploy/jetson/README_KO.md) |
 | H750 v5 통합 펌웨어 빌드·시험 | [H750 v5 프로젝트](../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) |
-| 기존 H750 파형 프로젝트 열기 | [펌웨어 README](../src/firmware/mcu/FMCW_LiDAR_MCU/README.md) |
+| Legacy · 구형 H750 파형 프로젝트 열기 | [펌웨어 README](../legacy/firmware/mcu/FMCW_LiDAR_MCU/README.md) |
 | H750 v5를 Windows·Jetson에서 연결 | [H750 v5 연결 안내](hardware/h750_v5_compatibility_ko.md) |
-| Gecko X축 + MEMS Y축 제어 | [F411 펌웨어 README](../src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) · [G474 펌웨어 README](../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) |
+| Legacy · Polygon 제어 | [F411 펌웨어 README](../legacy/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) · [G474 펌웨어 README](../legacy/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) |
 
 ## 목적별 폴더
 

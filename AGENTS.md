@@ -12,7 +12,7 @@ This checkout is the Basic product. Read WORKSPACE.md and docs/guides/workspaces
 ## Basic scanner support
 
 - Use H750 V5 (`src/firmware/mcu/FMCW_H750_GeckoMEMS/`) as the sole target for new scanner features and integration testing. The same firmware supports `MEMS Mirror` (`WAVEFORM`) and `Polygon` (`GECKO`).
-- Keep F411 V3 and G474 V13 (Polygon only) and the original H750 `FMCW_LiDAR_MCU` (MEMS Mirror only) as Legacy. Preserve existing UART compatibility, tests, source paths and release archives. Extend Legacy firmware only on request.
+- Keep F411 V3 and G474 V13 (Polygon only), the original H750 `FMCW_LiDAR_MCU` (MEMS Mirror only) and their wiring references in `legacy/firmware/mcu/`. Preserve UART compatibility in `src/drivers/mcu/`, tests and release archives. Extend Legacy firmware only on request. Look up source paths at the tagged revision when comparing older builds.
 
 ## Verified MCU firmware
 

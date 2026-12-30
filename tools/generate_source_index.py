@@ -15,7 +15,11 @@ import subprocess
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / 'docs/source/source_file_index_ko.md'
+LEGACY_MCU = 'legacy/firmware/mcu'
+INDEXES = {
+    'src': ROOT / 'docs/source/source_file_index_ko.md',
+    LEGACY_MCU: ROOT / LEGACY_MCU / 'source_file_index_ko.md',
+}
 
 # Keys are repository-relative paths without the .h/.cpp/.cu extension.
 HOST_ROLES = {
@@ -292,7 +296,9 @@ def describe(relative: str) -> tuple[str, str]:
         return '빌드 설정', '제품 소스 목록, core·Qt·실행 target과 SDK·FFTW·CUDA 연결'
     if relative == 'src/README.md':
         return '안내 문서', '역할별 소스 위치를 빠르게 찾는 지도와 상세 안내서 링크'
-    short = relative.removeprefix('src/')
+    if relative == f'{LEGACY_MCU}/README.md':
+        return '안내 문서', 'Legacy 보드별 프로젝트와 CubeIDE 등록, 태그 조회 안내'
+    short = relative.removeprefix('src/').removeprefix('legacy/')
     if short.startswith('ui/resources/'):
         return '시작 화면 리소스', {
             'branding.qrc': 'KOPTI 로고를 Qt 실행 파일에 포함하는 리소스 목록',
@@ -383,24 +389,29 @@ def describe(relative: str) -> tuple[str, str]:
     }
     return 'MCU 설정/문서', metadata[fw]
 
-def source_files() -> list[str]:
+def source_files(folder: str, output: Path) -> list[str]:
     raw = subprocess.check_output(
-        ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'src'], cwd=ROOT)
-    return sorted({s for s in raw.decode('utf-8').split('\0') if s and (ROOT / s).is_file()
+        ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', folder], cwd=ROOT)
+    return sorted({s for s in raw.decode('utf-8').split('\0') if s and ROOT / s != output and (ROOT / s).is_file()
                    and not any(part in ('Debug', 'Release', '__pycache__') for part in Path(s).parts)
                    and Path(s).name != 'language.settings.xml'})
 
-def render(files: list[str]) -> str:
+def render(files: list[str], source: str, output: Path) -> str:
     groups: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
     counts: Counter[str] = Counter()
     for file in files:
         category, role = describe(file)
         counts[category] += 1
         groups[Path(file).parent.as_posix()].append((file, category, role))
+    if source == LEGACY_MCU:
+        title = 'Legacy MCU 파일별 역할 목록'
+        links = '[보드별 프로젝트와 등록 방법](README.md) · [Basic 소스 목록](../../../docs/source/source_file_index_ko.md)'
+    else:
+        title = '기본 FMCW 소스 파일별 역할 목록'
+        links = '[처음 읽는 설명서](source_guide_ko.md) · [짧은 소스 지도](../../src/README.md)'
     lines = [
-        '# 기본 FMCW 소스 파일별 역할 목록', '',
-        '[처음 읽는 설명서](source_guide_ko.md) · [짧은 소스 지도](../../src/README.md)', '',
-        f'기준: 2026-09-22 정리 이후 기본 작업 공간. **`src/` 파일 {len(files)}개**를 각각 설명합니다.', '',
+        f'# {title}', '', links, '',
+        f'**`{source}/` 파일 {len(files)}개**를 각각 설명합니다.', '',
         '파일명은 클릭하면 해당 소스로 이동합니다. `Ctrl+F`로 파일명이나 역할을 찾을 수 있습니다.',
         '제품 코드와 MCU 코드, ST/ARM 제공 코드를 구분했습니다. 제공 파일의 존재가 실제 기능 사용을 뜻하지는 않습니다.',
         'Git 대상 소스를 기준으로 하며 삭제된 옛 경로·빌드 산출물·개인 indexer 설정은 제외합니다.', '',
@@ -413,11 +424,11 @@ def render(files: list[str]) -> str:
         lines += [f'<a id="folder-{i}"></a>', f'## `{folder}/`', '',
                   '| 파일 | 구분 | 하는 일 |', '|---|---|---|']
         for file, category, role in entries:
-            target = quote(os.path.relpath(ROOT / file, OUTPUT.parent).replace('\\', '/'), safe='/')
+            target = quote(os.path.relpath(ROOT / file, output.parent).replace('\\', '/'), safe='/')
             lines.append(f'| [{Path(file).name}]({target}) | {category} | {role} |')
         lines += ['']
     lines += ['## 목록 갱신', '',
-              '다음 명령은 Git 작업 공간에서 사용합니다. Jetson 소스 배포 ZIP에서는 생성된 문서를 읽으면 됩니다.',
+              '저장소 루트에서 실행하면 Basic과 Legacy MCU의 목록을 각각 갱신합니다.',
               '파일을 추가·이동했다면 `tools/generate_source_index.py`의 역할 설명을 먼저 갱신한 다음 실행합니다.',
               '설명이 없는 새 파일은 오류로 표시하므로 자동으로 누락되지 않습니다.', '',
               '```powershell', 'python tools/generate_source_index.py',
@@ -429,14 +440,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
-    files = source_files()
-    output = render(files)
-    if args.check:
-        if not OUTPUT.exists() or OUTPUT.read_text(encoding='utf-8') != output:
-            raise SystemExit('Source index is outdated. Run tools/generate_source_index.py.')
-    else:
-        OUTPUT.write_text(output, encoding='utf-8', newline='\n')
-    print(f'Covered {len(files)} source files; all roles and file targets resolved.')
+    for source, output in INDEXES.items():
+        files = source_files(source, output)
+        if not files:
+            raise SystemExit(f'No source files in {source}')
+        text = render(files, source, output)
+        if args.check:
+            if not output.exists() or output.read_text(encoding='utf-8') != text:
+                raise SystemExit(f'{output} is outdated. Run tools/generate_source_index.py.')
+        else:
+            output.write_text(text, encoding='utf-8', newline='\n')
+        print(f'Covered {len(files)} files in {source}.')
 
 if __name__ == '__main__':
     main()

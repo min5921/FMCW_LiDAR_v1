@@ -255,8 +255,8 @@ PCD 파일 열기 옵션은 기본 제품에서 거부합니다. 시작 파일�
 `protocol`은 **어떤 내용의 명령을 주고받는지**, `serial_controller`는 **실제로 보내고 응답을 기다리는 절차**,
 `serial_transport`는 **운영체제의 시리얼 포트를 다루는 일**을 맡습니다.
 
-Polygon의 명령·응답 비교 기준은 [F411 Python UART 클라이언트](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_uart.py)와
-[G474 Python UART 클라이언트](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_uart.py)입니다.
+Polygon의 명령·응답 비교 기준은 [F411 Python UART 클라이언트](../../legacy/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_uart.py)와
+[G474 Python UART 클라이언트](../../legacy/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_uart.py)입니다.
 같은 폴더의 `f411_test.py`와 `g474_test.py`에서 연결·START·STOP·상태 조회·지연 입력의 화면 흐름을 확인할 수 있습니다.
 Python은 프로토콜 비교용이며 C++의 `polygon_mcu_serial_controller`가 UART를 직접 처리합니다.
 H750 통합 v5의 Python 비교 파일과 모드별 연결 순서는 [H750 v5 안내](../hardware/h750_v5_compatibility_ko.md)에 정리했습니다.
@@ -334,7 +334,7 @@ MCU 지연과 ADC의 `records_per_buffer`는 각각 유지하고, 설정 의미�
 <a id="firmware"></a>
 ## 6. MCU 펌웨어는 별도 프로그램입니다
 
-`src/firmware/mcu/` 아래에서 보드에 맞는 프로젝트를 고릅니다. H750 v5는 [FMCW_H750_GeckoMEMS](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md), 기존 H750 파형 재생은 [FMCW_LiDAR_MCU](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md)입니다.
+스캐너를 개발할 때는 [H750 V5 통합 프로젝트](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md)를 엽니다. 구형 H750 파형 재생과 F411·G474 Polygon 프로젝트는 [legacy/firmware/mcu/](../../legacy/firmware/mcu/README.md)에 있습니다.
 PC의 `src/apps/windows/main.cpp`와 MCU의 `Core/Src/main.c`는 실행하는 장치부터 다릅니다.
 Windows 실행 파일을 빌드했다고 MCU 펌웨어까지 자동으로 빌드되는 것은 아닙니다. 펌웨어는 CubeIDE에서 별도로 빌드합니다.
 
@@ -382,7 +382,7 @@ Windows 실행 파일을 빌드했다고 MCU 펌웨어까지 자동으로 빌드
 `Drivers/` 아래 파일이 많이 보이는 이유는 ST/ARM에서 제공하는 기반 코드가 함께 들어 있기 때문입니다.
 파일이 존재한다고 그 주변장치를 모두 사용한다는 뜻은 아닙니다. 실제 사용 여부는 `.ioc`, 초기화 코드, 빌드 설정을 함께 봅니다.
 HAL·LL·CMSIS 파일의 개별 역할도 [전체 파일 목록](source_file_index_ko.md)에 포함했습니다.
-더 자세한 펌웨어 동작은 [H750 v5](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md)와 [기존 파형 프로젝트](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md)를 참고하세요.
+더 자세한 펌웨어 동작은 [H750 v5](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md)와 [기존 파형 프로젝트](../../legacy/firmware/mcu/FMCW_LiDAR_MCU/README.md)를 참고하세요.
 
 <a id="tests"></a>
 ## 7. 테스트·과거 코드와 기본 제품 범위

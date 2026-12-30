@@ -31,9 +31,9 @@ Windows와 Jetson이 같은 계측·처리 코드를 사용합니다. `apps/`의
 | RAW·점군 저장, 처리 이력 | [storage/](storage/) |
 | UDP 전송 | [network/](network/) |
 | H750 V5 통합 펌웨어와 Python 시험 도구 (개발·검증 기준) | [firmware/mcu/FMCW_H750_GeckoMEMS/](firmware/mcu/FMCW_H750_GeckoMEMS/README.md) |
-| Legacy · 구형 H750 파형 재생 펌웨어 | [firmware/mcu/FMCW_LiDAR_MCU/](firmware/mcu/FMCW_LiDAR_MCU/) |
-| Legacy · F411 V3 Polygon 펌웨어 | [firmware/mcu/FMCW_F411_GeckoMEMS/](firmware/mcu/FMCW_F411_GeckoMEMS/README.md) |
-| Legacy · G474 V13 Polygon 펌웨어 | [firmware/mcu/FMCW_G474_GeckoMEMS/](firmware/mcu/FMCW_G474_GeckoMEMS/) |
+| Legacy · 구형 H750 파형 재생 펌웨어 | [../legacy/firmware/mcu/FMCW_LiDAR_MCU/](../legacy/firmware/mcu/FMCW_LiDAR_MCU/) |
+| Legacy · F411 V3 Polygon 펌웨어 | [../legacy/firmware/mcu/FMCW_F411_GeckoMEMS/](../legacy/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) |
+| Legacy · G474 V13 Polygon 펌웨어 | [../legacy/firmware/mcu/FMCW_G474_GeckoMEMS/](../legacy/firmware/mcu/FMCW_G474_GeckoMEMS/) |
 
 ## 폴더 구조
 
@@ -59,10 +59,6 @@ src/
   firmware/            MCU 펌웨어 (CubeIDE 프로젝트)
     mcu/
       FMCW_H750_GeckoMEMS/  H750 V5 통합
-      FMCW_F411_GeckoMEMS/  Legacy · F411 V3
-      FMCW_G474_GeckoMEMS/  Legacy · G474 V13
-      FMCW_LiDAR_MCU/       Legacy · 구형 H750 파형 재생
-      docs/                 MCU 배선 자료
 ```
 
 [전체 폴더 구조와 MCU 버전 확인](../docs/guides/folder_structure.md)
@@ -75,7 +71,7 @@ src/
 - 기본 앱의 제품 코드는 이 `src/` 아래에 둡니다. 실제 빌드 대상은 [CMakeLists.txt](CMakeLists.txt)에 명시합니다.
 - PCD 파일 읽기와 과거 설정 제어의 회귀 테스트 보조 코드는 [tests/support](../tests/support/README.md)에 있습니다. 기본 앱에는 링크하지 않습니다.
 - 기본 제품에서 사용하지 않는 CenterPoint 원본과 관련 테스트는 [legacy/centerpoint_reference](../legacy/centerpoint_reference/README.md)에 보존했습니다. 실제 CenterPoint 개발은 별도 작업 공간에서 합니다.
-- Jetson 소스 배포 ZIP에는 `legacy` 보관본을 포함하지 않습니다.
+- [Legacy MCU 프로젝트와 배선 자료](../legacy/firmware/mcu/README.md)는 `legacy/firmware/mcu/`에 있습니다. Jetson 소스 배포 ZIP에는 `legacy` 보관본을 포함하지 않습니다.
 - MCU의 `Core/`, `Drivers/` 등 CubeIDE 내부 구조는 유지합니다. `src/drivers/`는 PC/Jetson 장치 제어 코드이고, `firmware/.../Drivers/`는 MCU용 ST 제공 코드입니다.
 - 폴더 이름은 소스의 역할을 나타냅니다. 실제 SDK와 라이브러리의 설치 경로는 CMake에서 설정합니다.
 

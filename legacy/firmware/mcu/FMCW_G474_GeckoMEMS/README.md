@@ -470,7 +470,7 @@ legacy와 같은 Mode 0으로 송신한다. DAC의 하강 에지 수신에 대�
 5. CubeIDE에서 `File → Import → General → Existing Projects into Workspace`로 이 폴더를 선택한다.
    `.project`와 `.cproject`가 있는 **FMCW_G474_GeckoMEMS**를 가져온 뒤 Debug 또는 Release를 빌드한다.
 
-가져오기 경로는 `src/firmware/mcu/FMCW_G474_GeckoMEMS` 최상위 폴더다.
+가져오기 경로는 `legacy/firmware/mcu/FMCW_G474_GeckoMEMS` 최상위 폴더다.
 `build/`의 검증본이나 백업본을 가져오지 않는다. 기존 workspace에 같은 이름의 임시
 프로젝트가 등록되어 있다면 Project Explorer에서 그 프로젝트를 `Delete`하고,
 **`Delete project contents on disk`는 체크하지 않아** workspace 등록만 해제한 뒤

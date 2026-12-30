@@ -40,7 +40,7 @@ GitHub 기본 브랜치는 `main`입니다. Basic은 한 작업 폴더에서 `ma
         └── develop  다음 변경 통합·검증
 ```
 
-- **Basic**에서 [MCU 통신](src/drivers/mcu/)과 [보드별 펌웨어](src/firmware/mcu/)를 함께 관리합니다. 새로운 스캐너 기능은 H750 V5를 기준으로 개발하고 검증합니다.
+- **Basic**에서 [MCU 통신](src/drivers/mcu/)과 [H750 V5 통합 펌웨어](src/firmware/mcu/FMCW_H750_GeckoMEMS/)를 함께 관리합니다. 새로운 스캐너 기능은 H750 V5를 기준으로 개발하고 검증합니다.
 - **CenterPoint**의 탐지 코드는 [`src/detection/`](https://github.com/min5921/FMCW_LiDAR_v1/tree/centerpoint/src/detection), **PCDReplay**의 재생 코드는 [`src/storage/point_cloud_replay.cpp`](https://github.com/min5921/FMCW_LiDAR_v1/blob/pcd-replay/src/storage/point_cloud_replay.cpp)에서 시작합니다.
 - **Basic 앱·MCU 펌웨어·문서**는 `develop`에서 수정합니다. 사용자가 검증 완료를 알리면 확인한 변경만 `main`에 반영합니다. 여러 제품에 필요한 수정은 해당 커밋만 `git cherry-pick <commit>`으로 가져와 각 제품에서 테스트합니다.
 
@@ -88,7 +88,7 @@ Fusion과 ROS 보관 브랜치에는 마지막 커밋까지 들어 있습니다.
 | F411 V3 · G474 V13 | Legacy | `Polygon` |
 | 구형 H750 (`FMCW_LiDAR_MCU`) | Legacy | `MEMS Mirror` |
 
-Legacy 장비는 기존 통신 방식으로 계속 사용할 수 있습니다. 펌웨어 소스와 버전 태그도 그대로 보관합니다.
+[Legacy 프로젝트와 배선 자료](legacy/firmware/mcu/README.md)는 `legacy/firmware/mcu/`에 보관합니다. 기존 장비는 같은 통신 방식으로 계속 사용할 수 있습니다.
 
 ## 실행하기
 
@@ -130,17 +130,18 @@ SDK 경로 설정과 VS Code의 헤더 인식 문제는 [Windows 시작 안내](
 
 ## 폴더 찾기
 
-[프로젝트 폴더 구조](docs/guides/folder_structure.md)에서 실제 경로를 확인할 수 있습니다. PC·Jetson에서 보내는 명령은 `src/drivers/mcu/`, 보드에서 실행하는 펌웨어는 `src/firmware/mcu/`에서 관리합니다.
+[프로젝트 폴더 구조](docs/guides/folder_structure.md)에서 실제 경로를 확인할 수 있습니다. PC·Jetson에서 보내는 명령은 `src/drivers/mcu/`, H750 V5 통합 펌웨어는 `src/firmware/mcu/`에서 관리합니다.
 
 ```text
 src/
   drivers/mcu/                 PC·Jetson의 MCU 통신과 제어
   firmware/mcu/
     FMCW_H750_GeckoMEMS/       H750 V5 · WAVEFORM과 GECKO
-    FMCW_F411_GeckoMEMS/       Legacy · F411 V3 · Polygon
-    FMCW_G474_GeckoMEMS/       Legacy · G474 V13 · Polygon
-    FMCW_LiDAR_MCU/            Legacy · 구형 H750 파형 재생
-    docs/                      MCU 배선 자료
+legacy/firmware/mcu/
+  FMCW_F411_GeckoMEMS/         F411 V3 · Polygon
+  FMCW_G474_GeckoMEMS/         G474 V13 · Polygon
+  FMCW_LiDAR_MCU/              구형 H750 · 파형 재생
+  docs/                        F411 배선 자료
 ```
 
 보드별 소스 이력과 부팅 메시지 확인 방법은 [MCU 버전 확인](docs/guides/folder_structure.md#mcu-버전-확인)에 정리했습니다.
@@ -156,7 +157,7 @@ src/
 | `build/package/` | 현재 배포본 |
 | `build/package_archive/`, `build/reports/` | 이전 배포본 / 검증·작업 기록 |
 | [H750 V5](src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) | 통합 펌웨어와 시험 도구 |
-| Legacy | [F411 V3](src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) · [G474 V13](src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) · [구형 H750](src/firmware/mcu/FMCW_LiDAR_MCU/README.md) |
+| Legacy | [F411 V3](legacy/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) · [G474 V13](legacy/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) · [구형 H750](legacy/firmware/mcu/FMCW_LiDAR_MCU/README.md) |
 | `Ros_project/`, `hardware/`, `legacy/` | ROS 수신 코드, 하드웨어 자료, 과거 원본 |
 
 ## 확인된 상태

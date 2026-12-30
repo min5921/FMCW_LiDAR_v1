@@ -6,7 +6,7 @@ STM32H750VBT6 확장 CubeIDE 프로젝트입니다. 프로젝트 이름은 `FMCW
 
 - [Basic의 모드 선택과 상태 확인](../../../../docs/hardware/h750_v5_compatibility_ko.md)
 - [H750 배선표](WIRING_KO.md) · 두 모드 모두 PA9가 수집 트리거입니다.
-- [기존 H750 파형 재생 프로젝트](../FMCW_LiDAR_MCU/README.md)
+- [기존 H750 파형 재생 프로젝트](../../../../legacy/firmware/mcu/FMCW_LiDAR_MCU/README.md)
 
 `firmware_app.c`는 모드와 명령, `scan_controller.c`는 제어 상태,
 `board_h750.c`는 추가 GPIO/타이머/SPI/watchdog을 담당합니다.

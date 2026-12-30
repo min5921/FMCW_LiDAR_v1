@@ -132,7 +132,7 @@ Polygon의 SOS→B-trigger 지연은 `mcu.polygon_delay_us`(1~3739 us, 기본 50
 
 `Apply Setup`은 PC 설정을 적용하며 MCU에 DELAY를 자동 송신하지 않는다. IDLE/FAULT 상태의 MCU에 연결하면 STATUS만 조회하고, MCU가 보고한 요청·적용 지연으로 runtime과 화면의 현재 설정을 맞춘다. 프로필이 500 us이고 MCU가 3300 us이면 연결 후 현재 지연은 3300 us다. `Clear Fault`도 CLEAR 후 STATUS를 읽으며 프로필 지연을 복원하지 않는다.
 
-지연 변경은 연결된 Polygon에서 원하는 값을 입력하고 **Send Delay**로 UART 전송한다. 재연결 없이 정지 또는 수집 중 조정하되 저장 중에는 허용하지 않는다. 다른 pending 설정이 있으면 먼저 Apply해야 한다. UART의 명령·ACK·STATUS 처리는 [F411 Python UART 클라이언트](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_uart.py)와 [G474 Python UART 클라이언트](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_uart.py)의 동작을 기준으로 한다. ACK는 요청 수락이고 STATUS의 요청값·적용값은 MCU 적용 시점까지 다를 수 있다. 저장을 시작하기 전에 적용 완료를 확인하고 읽어 온 MCU 지연을 설정 스냅샷에 반영하므로 metadata에는 실제 사용할 지연값을 남긴다.
+지연 변경은 연결된 Polygon에서 원하는 값을 입력하고 **Send Delay**로 UART 전송한다. 재연결 없이 정지 또는 수집 중 조정하되 저장 중에는 허용하지 않는다. 다른 pending 설정이 있으면 먼저 Apply해야 한다. UART의 명령·ACK·STATUS 처리는 [F411 Python UART 클라이언트](../../legacy/firmware/mcu/FMCW_F411_GeckoMEMS/tools/f411_uart.py)와 [G474 Python UART 클라이언트](../../legacy/firmware/mcu/FMCW_G474_GeckoMEMS/tools/g474_uart.py)의 동작을 기준으로 한다. ACK는 요청 수락이고 STATUS의 요청값·적용값은 MCU 적용 시점까지 다를 수 있다. 저장을 시작하기 전에 적용 완료를 확인하고 읽어 온 MCU 지연을 설정 스냅샷에 반영하므로 metadata에는 실제 사용할 지연값을 남긴다.
 
 Polygon의 24라인·단방향 조건은 두 보드에서 같다. 프레임 주기는 MCU STATUS의 SOS 주기 × 25슬롯 × `SOS_PER_SLOT`이며, 기본 fast는 약 100 ms, 느린 비교 펌웨어는 `SOS_PER_SLOT=25`로 약 2500 ms다. 해당 필드가 없는 이전 펌웨어는 1로 해석한다. `MODE=GECKO`를 사용하며 B-trigger가 없는 `MEMS_ONLY` 진단 구동 중에는 Polygon 수집을 거부한다. IDLE/FAULT에 남은 진단 MODE 표시는 허용하고, 오류 해제 후 일반 START가 GECKO를 선택한다. MODE가 없는 이전 펌웨어는 GECKO로 해석한다. UART 동작의 상세는 [장비 통신 안내](../hardware/device_protocols.md)를 참고한다.
 

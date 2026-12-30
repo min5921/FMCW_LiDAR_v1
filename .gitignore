@@ -32,8 +32,9 @@ __pycache__/
 *.elf
 *.map
 *.list
-# Local CubeIDE project exports (source trees live alongside these archives)
+# Local CubeIDE project exports
 /src/firmware/mcu/*.zip
+/legacy/firmware/mcu/*.zip
 
 # Binary dependencies and vendor installers
 *.dll

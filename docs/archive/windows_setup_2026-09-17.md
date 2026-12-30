@@ -375,7 +375,7 @@ MCU 설정 적용 후 파형을 업로드하고 START한다. EDFA 출력 시험�
 src\firmware\mcu\FMCW_LiDAR_MCU
 ```
 
-각 PC에서 ST-LINK와 Debug Configuration을 다시 설정한다. 자세한 방법은 [MCU README](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md)를 참조한다.
+각 PC에서 ST-LINK와 Debug Configuration을 다시 설정한다. 자세한 방법은 [MCU README](../../legacy/firmware/mcu/FMCW_LiDAR_MCU/README.md)를 참조한다.
 
 ## 9. Git으로 옮겨지지 않는 것
 
