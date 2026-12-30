@@ -52,11 +52,20 @@ src/
     types/             데이터와 스캔 좌표
     diagnostics/       로그와 버전
   drivers/             실제 장치·시뮬레이터·RAW 재생
+    mcu/               PC·Jetson에서 STM32로 보내는 명령과 응답 처리
   processing/          FFT와 거리·속도 계산
   storage/             저장과 처리 이력
   network/             UDP 전송
   firmware/            MCU 펌웨어 (CubeIDE 프로젝트)
+    mcu/
+      FMCW_H750_GeckoMEMS/  H750 V5 통합
+      FMCW_F411_GeckoMEMS/  F411 V3
+      FMCW_G474_GeckoMEMS/  G474 V13
+      FMCW_LiDAR_MCU/       기존 H750 파형 재생
+      docs/                 MCU 배선 자료
 ```
+
+[전체 폴더 구조와 MCU 버전 확인](../docs/guides/folder_structure.md)
 
 데이터는 보통 `drivers → core/acquisition → processing → storage/network/ui` 순서로 흐릅니다.
 `application`이 이 작업들의 시작·정지와 상태 전달을 연결합니다.

@@ -1,8 +1,8 @@
 > 현재 `Basic` 제품의 폴더별 진입점은 [루트 README](../../README.md), 문서 목록은 [문서 안내](../README.md)를 확인하세요. 현재/과거 실행본의 구분은 [패키지 안내](package_layout.md)를 따릅니다.
 
-# Folder Structure
+# Basic 프로젝트 폴더 구조
 
-현재 프로젝트는 기존 코드를 보존하면서 새 구조를 단순하게 보기 위해 아래처럼 정리한다.
+아래는 Basic의 `develop`에서 Git으로 관리하는 주요 폴더다. 로컬에서 생성되는 `build/`와 보드별 빌드 결과는 [배포 경로](package_layout.md)와 [보드별 실행 안내](basic_operation_ko.md)에서 확인한다.
 
 ```text
 FMCW_LiDAR/
@@ -21,13 +21,19 @@ FMCW_LiDAR/
     raw/
     processed/
     samples/
+  deploy/
+    windows/
+    jetson/
   hardware/
   legacy/
     fmcw_lidar_v2_legacy/
     MEMS_control_v3/
     EDFA-Amplifier-V20240219/
+    Waveform converter/
     centerpoint_reference/
   outputs/
+  Ros_project/
+    src/
   src/
     apps/
       windows/
@@ -36,6 +42,7 @@ FMCW_LiDAR/
     ui/
       plots/
       point_cloud/
+      resources/
     core/
       acquisition/
       config/
@@ -46,16 +53,50 @@ FMCW_LiDAR/
     drivers/
       alazar/
       edfa/
+      mcu/
+      replay/
+      serial/
+      simulator/
     processing/
+      cpu/
+      cuda/
     storage/
     network/
     firmware/
       mcu/
+        FMCW_H750_GeckoMEMS/
+        FMCW_F411_GeckoMEMS/
+        FMCW_G474_GeckoMEMS/
+        FMCW_LiDAR_MCU/
+        docs/
   tests/
     support/
       config_prototypes/
       point_cloud_replay/
+  tools/
 ```
+
+## MCU 버전 확인
+
+Basic의 [호스트 제어 코드](../../src/drivers/mcu/)와 [보드별 CubeIDE 프로젝트](../../src/firmware/mcu/)를 구분한다. 아래 커밋은 각 프로젝트의 `Core/` 소스가 처음 들어온 시점이다. 각 버전의 전체 변경 이력은 해당 폴더에서 확인한다.
+
+| 프로젝트 | 용도 | 부팅 메시지의 버전 식별자 | 최초 수록 커밋 |
+|---|---|---|---|
+| [FMCW_H750_GeckoMEMS](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) | H750 V5 통합 파형 재생·Polygon | `FMCW_H750_GECKO_V5` | `8f4fcfa` |
+| [FMCW_F411_GeckoMEMS](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) | F411 V3 Polygon | `FMCW_F411_GECKO_V3` | `baad094` |
+| [FMCW_G474_GeckoMEMS](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) | G474 V13 Polygon | `FMCW_G474_GECKO_V13` | `baad094` |
+| [FMCW_LiDAR_MCU](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md) | 기존 H750 파형 재생 | 별도 프로젝트로 구분 | `782b1db` |
+
+Gecko 프로젝트의 UART 부팅 로그에서 `BOOT:` 뒤의 식별자를 확인한다. 뒤에 붙는 `FAST`와 `SLOW100`은 빌드 옵션이다. H750 V5의 `WAVEFORM`과 `GECKO`는 같은 펌웨어에서 선택하는 실행 모드다.
+
+예를 들어 H750 통합 펌웨어의 파일 변경 이력과 특정 커밋의 부팅 문자열은 저장소 루트에서 다음 명령으로 확인한다.
+
+```powershell
+git log --oneline -- src/firmware/mcu/FMCW_H750_GeckoMEMS/
+git show 8f4fcfa:src/firmware/mcu/FMCW_H750_GeckoMEMS/Core/Inc/board_profile.h | Select-String BOARD_BOOT_TAG
+```
+
+Git으로 복원할 수 있는 범위는 커밋에 포함된 소스다. 보드별로 검증한 버전을 따로 표시하려면 해당 커밋에 `mcu/h750/v5` 같은 태그를 붙일 수 있다. 태그는 저장소 전체 커밋을 가리키며, 빌드 옵션과 HEX·ELF 파일은 별도로 보관한다.
 
 ## Where Things Go
 

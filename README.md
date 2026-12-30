@@ -42,7 +42,7 @@ GitHub 기본 브랜치는 `main`입니다. Basic은 한 작업 폴더에서 `ma
 
 - **Basic**에서 [MCU 통신](src/drivers/mcu/)과 [보드별 펌웨어](src/firmware/mcu/)를 함께 관리합니다. H750 v5·F411·G474는 보드별 폴더로 구분합니다.
 - **CenterPoint**의 탐지 코드는 [`src/detection/`](https://github.com/min5921/FMCW_LiDAR_v1/tree/centerpoint/src/detection), **PCDReplay**의 재생 코드는 [`src/storage/point_cloud_replay.cpp`](https://github.com/min5921/FMCW_LiDAR_v1/blob/pcd-replay/src/storage/point_cloud_replay.cpp)에서 시작합니다.
-- **Basic 변경 사항**은 `develop`에서 검증한 뒤 `main`에 반영합니다. 여러 제품에 필요한 수정은 해당 커밋만 `git cherry-pick <commit>`으로 가져와 각 제품에서 테스트합니다.
+- **Basic 앱·MCU 펌웨어·문서**는 `develop`에서 수정합니다. 사용자가 검증 완료를 알리면 확인한 변경만 `main`에 반영합니다. 여러 제품에 필요한 수정은 해당 커밋만 `git cherry-pick <commit>`으로 가져와 각 제품에서 테스트합니다.
 
 현재 폴더와 브랜치는 `git worktree list`로 확인합니다. 새 PC에서 제품별 폴더를 만들 때는 [작업 공간 설정 안내](docs/guides/workspaces_ko.md)를 따르세요.
 
@@ -117,6 +117,21 @@ Jetson은 CUDA/cuFFT 구성입니다. 설정·명령은 [Jetson 매뉴얼](deplo
 SDK 경로 설정과 VS Code의 헤더 인식 문제는 [Windows 시작 안내](docs/guides/windows_setup_ko.md)에 설명했습니다.
 
 ## 폴더 찾기
+
+[프로젝트 폴더 구조](docs/guides/folder_structure.md)에서 실제 경로를 확인할 수 있습니다. PC·Jetson에서 보내는 명령은 `src/drivers/mcu/`, 보드에서 실행하는 펌웨어는 `src/firmware/mcu/`에서 관리합니다.
+
+```text
+src/
+  drivers/mcu/                 PC·Jetson의 MCU 통신과 제어
+  firmware/mcu/
+    FMCW_H750_GeckoMEMS/       H750 V5 · WAVEFORM과 GECKO
+    FMCW_F411_GeckoMEMS/       F411 V3 · Polygon
+    FMCW_G474_GeckoMEMS/       G474 V13 · Polygon
+    FMCW_LiDAR_MCU/            기존 H750 파형 재생
+    docs/                      MCU 배선 자료
+```
+
+보드별 소스 이력과 부팅 메시지 확인 방법은 [MCU 버전 확인](docs/guides/folder_structure.md#mcu-버전-확인)에 정리했습니다.
 
 | 위치 | 용도 |
 |---|---|
