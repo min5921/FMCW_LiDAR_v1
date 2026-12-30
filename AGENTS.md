@@ -9,6 +9,11 @@ This checkout is the Basic product. Read WORKSPACE.md and docs/guides/workspaces
 - When the user explicitly confirms verification is complete (for example, “검증 완료”), promote only the changes they verified to `main`. Check the commit range first. Keep later or unrelated changes on `develop`. If the verified scope is unclear, clarify it before updating `main`.
 - Verify the resulting commit on `main` and return the Basic worktree to `develop` for subsequent work. Keep CenterPoint and PCDReplay on their separate product branches.
 
+## Basic scanner support
+
+- Use H750 V5 (`src/firmware/mcu/FMCW_H750_GeckoMEMS/`) as the sole target for new scanner features and integration testing. The same firmware supports `MEMS Mirror` (`WAVEFORM`) and `Polygon` (`GECKO`).
+- Keep F411 V3 and G474 V13 (Polygon only) and the original H750 `FMCW_LiDAR_MCU` (MEMS Mirror only) as Legacy. Preserve existing UART compatibility, tests, source paths and release archives. Extend Legacy firmware only on request.
+
 ## Verified MCU firmware
 
 - When preparing firmware for testing, record the source commit and build options and keep the matching build outputs available until the user reports the result.

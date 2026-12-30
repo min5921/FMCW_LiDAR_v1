@@ -80,12 +80,14 @@ FMCW_LiDAR/
 
 Basic의 [호스트 제어 코드](../../src/drivers/mcu/)와 [보드별 CubeIDE 프로젝트](../../src/firmware/mcu/)를 구분한다. 아래 커밋은 각 프로젝트의 `Core/` 소스가 처음 들어온 시점이다. 각 버전의 전체 변경 이력은 해당 폴더에서 확인한다.
 
-| 프로젝트 | 용도 | 부팅 메시지의 버전 식별자 | 최초 수록 커밋 |
-|---|---|---|---|
-| [FMCW_H750_GeckoMEMS](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) | H750 V5 통합 파형 재생·Polygon | `FMCW_H750_GECKO_V5` | `8f4fcfa` |
-| [FMCW_F411_GeckoMEMS](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) | F411 V3 Polygon | `FMCW_F411_GECKO_V3` | `baad094` |
-| [FMCW_G474_GeckoMEMS](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) | G474 V13 Polygon | `FMCW_G474_GECKO_V13` | `baad094` |
-| [FMCW_LiDAR_MCU](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md) | 기존 H750 파형 재생 | 별도 프로젝트로 구분 | `782b1db` |
+| 프로젝트 | 관리 구분 | Basic 스캐너 | 부팅 메시지의 버전 식별자 | 최초 수록 커밋 |
+|---|---|---|---|---|
+| [FMCW_H750_GeckoMEMS](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) | H750 V5 통합 개발·검증 기준 | MEMS Mirror · Polygon | `FMCW_H750_GECKO_V5` | `8f4fcfa` |
+| [FMCW_F411_GeckoMEMS](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) | Legacy · F411 V3 | Polygon | `FMCW_F411_GECKO_V3` | `baad094` |
+| [FMCW_G474_GeckoMEMS](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) | Legacy · G474 V13 | Polygon | `FMCW_G474_GECKO_V13` | `baad094` |
+| [FMCW_LiDAR_MCU](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md) | Legacy · 구형 H750 | MEMS Mirror | 별도 프로젝트로 구분 | `782b1db` |
+
+Legacy는 기존 장비와의 호환성을 유지하는 프로젝트다. 프로젝트 위치는 `src/firmware/mcu/`에 그대로 둔다.
 
 Gecko 프로젝트의 UART 부팅 로그에서 `BOOT:` 뒤의 식별자를 확인한다. 뒤에 붙는 `FAST`와 `SLOW100`은 빌드 옵션이다. H750 V5의 `WAVEFORM`과 `GECKO`는 같은 펌웨어에서 선택하는 실행 모드다.
 

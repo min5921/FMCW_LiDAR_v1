@@ -30,10 +30,10 @@ Windows와 Jetson이 같은 계측·처리 코드를 사용합니다. `apps/`의
 | CPU FFTW / GPU CUDA 구현 | [processing/cpu/](processing/cpu/), [processing/cuda/](processing/cuda/) |
 | RAW·점군 저장, 처리 이력 | [storage/](storage/) |
 | UDP 전송 | [network/](network/) |
-| H750 v5 통합 펌웨어와 Python 시험 도구 | [firmware/mcu/FMCW_H750_GeckoMEMS/](firmware/mcu/FMCW_H750_GeckoMEMS/README.md) |
-| 기존 H750 파형 재생 펌웨어 | [firmware/mcu/FMCW_LiDAR_MCU/](firmware/mcu/FMCW_LiDAR_MCU/) |
-| Gecko X축 + MEMS Y축용 F411 펌웨어 | [firmware/mcu/FMCW_F411_GeckoMEMS/](firmware/mcu/FMCW_F411_GeckoMEMS/README.md) |
-| Gecko X축 + MEMS Y축용 G474 펌웨어 | [firmware/mcu/FMCW_G474_GeckoMEMS/](firmware/mcu/FMCW_G474_GeckoMEMS/) |
+| H750 V5 통합 펌웨어와 Python 시험 도구 (개발·검증 기준) | [firmware/mcu/FMCW_H750_GeckoMEMS/](firmware/mcu/FMCW_H750_GeckoMEMS/README.md) |
+| Legacy · 구형 H750 파형 재생 펌웨어 | [firmware/mcu/FMCW_LiDAR_MCU/](firmware/mcu/FMCW_LiDAR_MCU/) |
+| Legacy · F411 V3 Polygon 펌웨어 | [firmware/mcu/FMCW_F411_GeckoMEMS/](firmware/mcu/FMCW_F411_GeckoMEMS/README.md) |
+| Legacy · G474 V13 Polygon 펌웨어 | [firmware/mcu/FMCW_G474_GeckoMEMS/](firmware/mcu/FMCW_G474_GeckoMEMS/) |
 
 ## 폴더 구조
 
@@ -59,9 +59,9 @@ src/
   firmware/            MCU 펌웨어 (CubeIDE 프로젝트)
     mcu/
       FMCW_H750_GeckoMEMS/  H750 V5 통합
-      FMCW_F411_GeckoMEMS/  F411 V3
-      FMCW_G474_GeckoMEMS/  G474 V13
-      FMCW_LiDAR_MCU/       기존 H750 파형 재생
+      FMCW_F411_GeckoMEMS/  Legacy · F411 V3
+      FMCW_G474_GeckoMEMS/  Legacy · G474 V13
+      FMCW_LiDAR_MCU/       Legacy · 구형 H750 파형 재생
       docs/                 MCU 배선 자료
 ```
 

@@ -21,8 +21,8 @@
 | 다른 Windows PC로 전달 | `build/package/FMCW_LiDAR.zip` | 압축을 풀고 `Windows-Basic` 안의 EXE를 실행합니다. DLL, Qt 플러그인, 설정 파일을 함께 둡니다. |
 | 소스 수정 | [FMCW_Basic.code-workspace](../../FMCW_Basic.code-workspace) · [src/](../../src/README.md) | VS Code에서 열고 계측용 `windows-base` 프리셋을 사용합니다. [Windows 개발 환경](windows_setup_ko.md) |
 | Jetson에서 실행 | `build/package/Jetson-Basic/FMCW_LiDAR_Basic_Jetson_Source.zip` | 공통 소스를 Jetson ARM64에서 빌드합니다. 아래 6절을 따릅니다. |
-| H750 v5 펌웨어와 시험 도구 | [H750 v5 프로젝트](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) | CubeIDE 프로젝트와 Python 시험 도구를 포함합니다. HEX·ELF는 아래 5절에 따라 빌드합니다. |
-| F411 또는 G474 유지 | [F411 프로젝트](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) · [G474 프로젝트](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) | 기존 보드에서도 Basic의 Polygon을 사용할 수 있습니다. |
+| 기본 · H750 V5 펌웨어와 시험 도구 | [H750 v5 프로젝트](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) | CubeIDE 프로젝트와 Python 시험 도구를 포함합니다. HEX·ELF는 아래 5절에 따라 빌드합니다. |
+| Legacy · F411 V3 또는 G474 V13 | [F411 프로젝트](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) · [G474 프로젝트](../../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) | Basic에서는 두 보드 모두 **Polygon**으로 연결합니다. |
 
 ### 대화별로 달라 보였던 버전
 
@@ -96,7 +96,7 @@ H750 v5는 `STOP → MODE WAVEFORM → STATUS`로 연결합니다. Polygon의 SO
 
 ## 5. 보드별 소스와 실행 파일
 
-**H750 v5는 [src/firmware/mcu/FMCW_H750_GeckoMEMS/](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md)에서 엽니다.** 아래 첫 표의 경로는 이 폴더 기준입니다. [기존 H750 파형 프로젝트](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md)도 별도로 유지합니다. 빌드 결과와 기존 ZIP은 Git에 포함하지 않습니다.
+**H750 v5는 [src/firmware/mcu/FMCW_H750_GeckoMEMS/](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md)에서 엽니다.** 아래 첫 표의 경로는 이 폴더 기준입니다. [구형 H750 파형 프로젝트](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md)는 Legacy이며 **MEMS Mirror**만 지원합니다. 빌드 결과와 기존 ZIP은 Git에 포함하지 않습니다.
 
 | H750 v5 목적 | 프로젝트 안에서 할 일 |
 |---|---|
@@ -108,8 +108,8 @@ H750 v5는 `STOP → MODE WAVEFORM → STATUS`로 연결합니다. Polygon의 SO
 | 펌웨어 | UART TX / RX | SOS 입력 | B-trigger 출력 | 일반 운전 파일 |
 |---|---|---|---|---|
 | H750 v5 | PA0 / PA1 | PB6 | **PA9** | 위에서 빌드한 H750 v5 Release |
-| F411 V3 FAST | PA9 / PA10 | PA0 | **PA1** | `src/firmware/mcu/FMCW_F411_GeckoMEMS/Debug/FMCW_F411_GeckoMEMS.elf` |
-| G474 V13 FAST | PA9 / PA10 | PA0 | **PA1** | `src/firmware/mcu/FMCW_G474_GeckoMEMS/Release/FMCW_G474_GeckoMEMS.elf` |
+| Legacy · F411 V3 FAST | PA9 / PA10 | PA0 | **PA1** | `src/firmware/mcu/FMCW_F411_GeckoMEMS/Debug/FMCW_F411_GeckoMEMS.elf` |
+| Legacy · G474 V13 FAST | PA9 / PA10 | PA0 | **PA1** | `src/firmware/mcu/FMCW_G474_GeckoMEMS/Release/FMCW_G474_GeckoMEMS.elf` |
 
 세 보드 모두 UART 115200 8-N-1을 사용합니다. F411과 G474는 각 프로젝트의 `tools/run_test_gui.cmd`로 단독 시험합니다. **10월 26일 F411 QUIET·REPEAT는 Vref 비교용**이므로 두 버전 모두 Y를 중앙에 고정합니다. 느린 비교 빌드도 일반 10 fps 운전과 구분합니다. [H750 v5 연결 안내](../hardware/h750_v5_compatibility_ko.md) · [F411 배선표](../../src/firmware/mcu/FMCW_F411_GeckoMEMS/docs/wiring_ko.md)
 

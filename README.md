@@ -40,7 +40,7 @@ GitHub 기본 브랜치는 `main`입니다. Basic은 한 작업 폴더에서 `ma
         └── develop  다음 변경 통합·검증
 ```
 
-- **Basic**에서 [MCU 통신](src/drivers/mcu/)과 [보드별 펌웨어](src/firmware/mcu/)를 함께 관리합니다. H750 v5·F411·G474는 보드별 폴더로 구분합니다.
+- **Basic**에서 [MCU 통신](src/drivers/mcu/)과 [보드별 펌웨어](src/firmware/mcu/)를 함께 관리합니다. 새로운 스캐너 기능은 H750 V5를 기준으로 개발하고 검증합니다.
 - **CenterPoint**의 탐지 코드는 [`src/detection/`](https://github.com/min5921/FMCW_LiDAR_v1/tree/centerpoint/src/detection), **PCDReplay**의 재생 코드는 [`src/storage/point_cloud_replay.cpp`](https://github.com/min5921/FMCW_LiDAR_v1/blob/pcd-replay/src/storage/point_cloud_replay.cpp)에서 시작합니다.
 - **Basic 앱·MCU 펌웨어·문서**는 `develop`에서 수정합니다. 사용자가 검증 완료를 알리면 확인한 변경만 `main`에 반영합니다. 여러 제품에 필요한 수정은 해당 커밋만 `git cherry-pick <commit>`으로 가져와 각 제품에서 테스트합니다.
 
@@ -77,6 +77,18 @@ Fusion과 ROS 보관 브랜치에는 마지막 커밋까지 들어 있습니다.
 - **처리:** CPU FFTW 또는 GPU CUDA/cuFFT, 피크·거리·속도 계산
 - **표시:** 시간 파형, FFT, 피크 분석, 거리·속도, B-scan, 실시간 3D 점군
 - **연결·출력:** MCU·EDFA 제어, RAW·처리 결과 저장, UDP 전송
+
+### Basic의 MCU 지원 범위
+
+**H750 V5**는 펌웨어 하나로 두 스캐너 모드를 지원합니다. 수집을 정지한 뒤 **Scanner**에서 모드를 바꾸고 **Apply Setup → Connect**로 다시 연결합니다. [H750 V5 연결 안내](docs/hardware/h750_v5_compatibility_ko.md)
+
+| 펌웨어 | 관리 구분 | Basic에서 지원하는 Scanner 모드 |
+|---|---|---|
+| H750 V5 | 통합 개발·검증 기준 | `MEMS Mirror` (WAVEFORM) 또는 `Polygon` (GECKO) |
+| F411 V3 · G474 V13 | Legacy | `Polygon` |
+| 구형 H750 (`FMCW_LiDAR_MCU`) | Legacy | `MEMS Mirror` |
+
+Legacy 장비는 기존 통신 방식으로 계속 사용할 수 있습니다. 펌웨어 소스와 버전 태그도 그대로 보관합니다.
 
 ## 실행하기
 
@@ -125,9 +137,9 @@ src/
   drivers/mcu/                 PC·Jetson의 MCU 통신과 제어
   firmware/mcu/
     FMCW_H750_GeckoMEMS/       H750 V5 · WAVEFORM과 GECKO
-    FMCW_F411_GeckoMEMS/       F411 V3 · Polygon
-    FMCW_G474_GeckoMEMS/       G474 V13 · Polygon
-    FMCW_LiDAR_MCU/            기존 H750 파형 재생
+    FMCW_F411_GeckoMEMS/       Legacy · F411 V3 · Polygon
+    FMCW_G474_GeckoMEMS/       Legacy · G474 V13 · Polygon
+    FMCW_LiDAR_MCU/            Legacy · 구형 H750 파형 재생
     docs/                      MCU 배선 자료
 ```
 
@@ -143,7 +155,8 @@ src/
 | `data/`, `outputs/` | 측정·재생 데이터와 실행 결과 |
 | `build/package/` | 현재 배포본 |
 | `build/package_archive/`, `build/reports/` | 이전 배포본 / 검증·작업 기록 |
-| [H750 v5](src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) · [F411](src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) · [G474](src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) | 보드별 펌웨어와 시험 도구. [기존 H750 파형 프로젝트](src/firmware/mcu/FMCW_LiDAR_MCU/README.md)도 보관합니다. |
+| [H750 V5](src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) | 통합 펌웨어와 시험 도구 |
+| Legacy | [F411 V3](src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) · [G474 V13](src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) · [구형 H750](src/firmware/mcu/FMCW_LiDAR_MCU/README.md) |
 | `Ros_project/`, `hardware/`, `legacy/` | ROS 수신 코드, 하드웨어 자료, 과거 원본 |
 
 ## 확인된 상태
