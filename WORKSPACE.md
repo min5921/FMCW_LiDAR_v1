@@ -1,7 +1,7 @@
 # PCDReplay 작업 공간
 
 - 폴더: `FMCW_LiDAR_PCDReplay`
-- 브랜치: `codex/pcd-replay`
+- 브랜치: `pcd-replay`
 - 목적: 기본 계측 + PCD/pointcloud 파일 재생
 - 실행: 루트의 `RUN.cmd` 더블클릭
 - Windows preset: `windows-pcd`
