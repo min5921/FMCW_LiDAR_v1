@@ -1,7 +1,7 @@
 # CenterPoint 작업 공간
 
 - 폴더: `FMCW_LiDAR_CenterPoint`
-- 브랜치: `codex/centerpoint`
+- 브랜치: `centerpoint`
 - 목적: 기본 계측 + CenterPoint 객체 탐지 + 파일 입력
 - 실행: 루트의 `RUN.cmd` 더블클릭
 - Windows preset: `windows-centerpoint`
