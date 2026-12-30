@@ -121,7 +121,7 @@ legacy/centerpoint_reference/
 - 직접 수정하지 않는다.
 - 새 구조로 옮길 때는 `src/`로 복사하거나 새로 정리한다.
 - MCU/STM32 관련 기존 코드는 `legacy/MEMS_control_v3/`에서 참조하고, 새 firmware/protocol 정리는 `src/firmware/mcu/`에 둔다.
-- 활성 CubeMX/CubeIDE 프로젝트는 `src/firmware/mcu/FMCW_LiDAR_MCU/`이며 legacy와 별도 프로젝트 이름을 사용한다.
+- CubeMX/CubeIDE 프로젝트는 `src/firmware/mcu/` 아래에서 보드별 폴더로 구분한다.
 - EDFA vendor controller, FTDI driver, command PDF는 `legacy/EDFA-Amplifier-V20240219/`에서 참조하고, 새 EDFA 제어 코드는 `src/drivers/edfa/`에 둔다.
 
 ### `outputs/`
@@ -164,7 +164,9 @@ legacy/centerpoint_reference/
 - `processing/cuda/`: active CUDA/cuFFT implementation compiled from `.cu`
 - `storage/`: raw/point writer, 비동기 저장과 processing history
 - `drivers/replay/`: 저장된 raw를 digitizer interface로 재생
-- `firmware/mcu/FMCW_LiDAR_MCU/`: 활성 CubeMX/CubeIDE firmware, UART command, MEMS 제어 protocol
+- `firmware/mcu/FMCW_H750_GeckoMEMS/`는 H750 v5의 GECKO·WAVEFORM 통합 펌웨어와 Python 도구를 담는다.
+- `firmware/mcu/FMCW_LiDAR_MCU/`는 기존 H750 파형 재생 프로젝트다.
+- `firmware/mcu/FMCW_F411_GeckoMEMS/`와 `firmware/mcu/FMCW_G474_GeckoMEMS/`는 각각 F411, G474용 Polygon 프로젝트다.
 
 ### `tests/`
 

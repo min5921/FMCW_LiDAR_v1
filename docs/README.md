@@ -6,6 +6,7 @@
 
 | 찾는 내용 | 바로가기 |
 |---|---|
+| 최신 실행본과 펌웨어 위치, 모드별 실행 방법 | [Basic 실행과 장비 구동 순서](guides/basic_operation_ko.md) |
 | 각 폴더와 파일이 하는 일 | [소스 설명서](source/source_guide_ko.md) · [전체 파일 목록](source/source_file_index_ko.md) |
 | 다른 PC에서 설치·빌드·실행 | [Windows 시작 안내](guides/windows_setup_ko.md) |
 | VS Code 빨간 밑줄·`nmake` 오류 | [VS Code 설정](guides/windows_setup_ko.md#vscode) |
@@ -13,9 +14,10 @@
 | 실행 파일·배포 ZIP·이전 패키지 위치 | [배포 파일 안내](guides/package_layout.md) |
 | 3D 격자의 미터 간격·밝기·확대 | [3D 화면 조작](guides/point_cloud_view_ko.md) |
 | Jetson 빌드·배포 | [Jetson 매뉴얼](../deploy/jetson/README_KO.md) |
-| MCU 프로젝트 열기 | [펌웨어 README](../src/firmware/mcu/FMCW_LiDAR_MCU/README.md) |
+| H750 v5 통합 펌웨어 빌드·시험 | [H750 v5 프로젝트](../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md) |
+| 기존 H750 파형 프로젝트 열기 | [펌웨어 README](../src/firmware/mcu/FMCW_LiDAR_MCU/README.md) |
 | H750 v5를 Windows·Jetson에서 연결 | [H750 v5 연결 안내](hardware/h750_v5_compatibility_ko.md) |
-| Gecko X축 + MEMS Y축 새 MCU 프로젝트 | [G474 펌웨어 README](../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) |
+| Gecko X축 + MEMS Y축 제어 | [F411 펌웨어 README](../src/firmware/mcu/FMCW_F411_GeckoMEMS/README.md) · [G474 펌웨어 README](../src/firmware/mcu/FMCW_G474_GeckoMEMS/README.md) |
 
 ## 목적별 폴더
 

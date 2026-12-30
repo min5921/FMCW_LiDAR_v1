@@ -99,7 +99,7 @@ Polygon의 `MEMS Y range (normalized)`와 **Send Y Range**는 Python F411 검증
 
 ## MCU UART
 
-활성 firmware는 `src/firmware/mcu/FMCW_LiDAR_MCU/`에 있고 legacy STM32 firmware의 line protocol을 유지한다.
+기존 H750 파형 프로젝트 `src/firmware/mcu/FMCW_LiDAR_MCU/`와 [H750 v5](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md)의 WAVEFORM 모드는 기존 STM32 파형 전송 규약을 유지한다.
 
 - framing: UTF-8/ASCII text, LF 종료, CR은 무시
 - `CLR` -> `ACK:CLR`
@@ -116,7 +116,7 @@ MCU waveform source는 `legacy_xym_file`과 `generated_raster` 두 mode를 지�
 
 Host는 원본 M rising edge와 offset 적용 후 출력 M rising edge를 별도로 보관한다. 원본 edge는 waveform provenance이고, 실제 PA9로 출력되어 digitizer가 관측하는 emitted edge가 acquired line과 좌표의 anchor다. 각 DMA line은 emitted edge부터 `floor(record_index * waveform_rate / laser_sweep_rate)` sample의 X/Y를 사용하며 보간하지 않는다. 실제 command 변화량은 fast axis 판정에만 사용한다. line 증가/감소 방향은 자동 판정하지 않고 GUI/YAML의 `scan.bidirectional`을 따른다. OFF이면 모든 line을 acquisition order로 두고, ON이면 짝수 line은 정방향, 홀수 line은 B-scan `x_index`에서 한 번만 역배치한다. A-scan 내부 sample과 FFT 입력은 반전하지 않으며 azimuth/elevation은 정렬된 `x_index`/`y_index`와 configured angle range로 계산한다. 원본 X/Y command는 provenance로 유지한다.
 
-아래 Timer/output contract와 IRQ 설명은 저장소의 기존 H750 파형 펌웨어 기준이다. 통합 v5의 내부 재생·trigger DMA는 제공 ZIP을 기준으로 하며, 호스트는 같은 DATA 파형 규약과 100 kS/s 출력 속도를 사용한다.
+아래 Timer/output contract와 IRQ 설명은 저장소의 기존 H750 파형 펌웨어 기준이다. 통합 v5의 내부 재생·trigger DMA는 [frame_player.c](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/Core/Src/frame_player.c)와 [trigger_pa9.c](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/Core/Src/trigger_pa9.c)에서 확인한다. 호스트는 같은 DATA 파형 규약과 100 kS/s 출력 속도를 사용한다.
 
 Timer/output contract:
 

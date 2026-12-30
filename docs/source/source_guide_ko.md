@@ -334,11 +334,11 @@ MCU 지연과 ADC의 `records_per_buffer`는 각각 유지하고, 설정 의미�
 <a id="firmware"></a>
 ## 6. MCU 펌웨어는 별도 프로그램입니다
 
-`src/firmware/mcu/FMCW_LiDAR_MCU/`는 **STM32 보드 안에 넣어 실행하는 프로젝트**입니다.
+`src/firmware/mcu/` 아래에서 보드에 맞는 프로젝트를 고릅니다. H750 v5는 [FMCW_H750_GeckoMEMS](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md), 기존 H750 파형 재생은 [FMCW_LiDAR_MCU](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md)입니다.
 PC의 `src/apps/windows/main.cpp`와 MCU의 `Core/Src/main.c`는 실행하는 장치부터 다릅니다.
 Windows 실행 파일을 빌드했다고 MCU 펌웨어까지 자동으로 빌드되는 것은 아닙니다. 펌웨어는 CubeIDE에서 별도로 빌드합니다.
 
-### MCU 폴더 구조
+### H750 프로젝트의 폴더 구조
 
 | MCU 프로젝트 안의 위치 | 역할 |
 |---|---|
@@ -359,6 +359,9 @@ Windows 실행 파일을 빌드했다고 MCU 펌웨어까지 자동으로 빌드
 
 | 파일 | 역할 |
 |---|---|
+| `firmware_app.h / firmware_app.c` | v5의 모드 선택과 명령 처리 |
+| `scan_controller.h / scan_controller.c` | v5 GECKO의 스캔 상태 및 동기 제어 |
+| `board_h750.h / board_h750.c`, `trigger_pa9.h / trigger_pa9.c` | v5의 주변장치와 PA9 트리거 출력 |
 | `main.h / main.c` | GPIO·주변장치 초기화, 부팅 절차, 메인 루프와 핀 정의 |
 | `uart_cmd.h / uart_cmd.c` | PC에서 받은 CLR·DATA·LOAD_DONE·START·STOP 명령을 처리하고 ACK·오류 응답 전송 |
 | `frame_player.h / frame_player.c` | 업로드된 파형 buffer와 재생 상태를 관리하고 timer tick마다 DAC 데이터·marker 출력 |
@@ -371,15 +374,15 @@ Windows 실행 파일을 빌드했다고 MCU 펌웨어까지 자동으로 빌드
 | `system_stm32h7xx.c` | MCU system 초기화와 clock 관련 기반 코드 |
 | `syscalls.c`, `sysmem.c` | C runtime의 시스템 함수 연결과 heap 메모리 지원 |
 | `Core/Startup/startup_stm32h750vbtx.s` | MCU 시작 절차와 interrupt vector 정의 |
-| `FMCW_LiDAR_MCU.ioc` | CubeMX에서 여는 하드웨어 설정 |
+| `FMCW_H750_GeckoMEMS.ioc` 또는 `FMCW_LiDAR_MCU.ioc` | 각각 v5와 기존 파형 프로젝트의 CubeMX 설정 |
 | `STM32H750VBTX_FLASH.ld`, `STM32H750VBTX_RAM.ld` | Flash 또는 RAM 실행을 위한 메모리 배치 |
-| `FMCW_LiDAR_MCU Debug.launch` | CubeIDE 디버깅 실행 설정 |
+| `FMCW_LiDAR_MCU Debug.launch` | 기존 파형 프로젝트의 디버깅 설정입니다. v5는 별도로 설정합니다. |
 | `README.md` | MCU 빌드·타이머·파형 protocol 설명 |
 
 `Drivers/` 아래 파일이 많이 보이는 이유는 ST/ARM에서 제공하는 기반 코드가 함께 들어 있기 때문입니다.
 파일이 존재한다고 그 주변장치를 모두 사용한다는 뜻은 아닙니다. 실제 사용 여부는 `.ioc`, 초기화 코드, 빌드 설정을 함께 봅니다.
 HAL·LL·CMSIS 파일의 개별 역할도 [전체 파일 목록](source_file_index_ko.md)에 포함했습니다.
-더 자세한 펌웨어 동작은 [MCU README](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md)를 참고하세요.
+더 자세한 펌웨어 동작은 [H750 v5](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md)와 [기존 파형 프로젝트](../../src/firmware/mcu/FMCW_LiDAR_MCU/README.md)를 참고하세요.
 
 <a id="tests"></a>
 ## 7. 테스트·과거 코드와 기본 제품 범위

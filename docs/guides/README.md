@@ -4,6 +4,7 @@
 
 | 문서 | 언제 읽나요? |
 |---|---|
+| [Basic 실행과 장비 구동 순서](basic_operation_ko.md) | 최신 실행본과 MCU 펌웨어 위치, 모드별 설정, START·STOP과 저장·재생 |
 | [Windows 시작 안내](windows_setup_ko.md) | 새 PC 설정, 빌드, VS Code 헤더 인식 문제 |
 | [작업 공간 관리](workspaces_ko.md) | 세 제품의 브랜치·폴더 구분과 변경 공유 |
 | [배포 파일 안내](package_layout.md) | 실행 파일·소스 ZIP·보관 패키지 위치 |

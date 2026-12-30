@@ -786,7 +786,7 @@ UI 요구사항:
 
 ### 3.15 MCU/Firmware Integration
 
-MCU/STM32 기반 MEMS 제어 firmware는 기존 코드를 `legacy/MEMS_control_v3`에 보존한다. 활성 CubeMX/CubeIDE 프로젝트는 `src/firmware/mcu/FMCW_LiDAR_MCU`에 두고 protocol, command, source를 legacy와 분리한다. TIM1의 기존 200 kHz-to-400 kHz 변환은 사용하지 않으며, TIM2 CH1/CH3는 독립 MEMS mirror PWM, TIM6는 100 kHz waveform point clock, PA9는 B-scan marker로 사용한다.
+MCU/STM32 기반 MEMS 제어 firmware는 기존 코드를 `legacy/MEMS_control_v3`에 보존한다. H750 v5 통합 프로젝트는 `src/firmware/mcu/FMCW_H750_GeckoMEMS`에 두고, 기존 파형 프로젝트는 `src/firmware/mcu/FMCW_LiDAR_MCU`에 유지한다. 기존 파형 프로젝트에서 TIM1의 기존 200 kHz-to-400 kHz 변환은 사용하지 않으며, TIM2 CH1/CH3는 독립 MEMS mirror PWM, TIM6는 100 kHz waveform point clock, PA9는 B-scan marker로 사용한다.
 
 MCU UI 요구사항:
 

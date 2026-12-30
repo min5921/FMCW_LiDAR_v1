@@ -4,7 +4,9 @@
 
 2026-10-26에 제공한 `H750_F411_Firmware_v5.zip`의 H750 통합 펌웨어와 Python 검증 도구를 기준으로 공통 C++ MCU 드라이버를 맞췄다. ZIP 이름에 F411이 있지만 이번 통합 펌웨어의 대상 보드는 **H750**이다. 기존 F411/G474 Polygon과 구형 H750 파형 펌웨어도 구분해 지원한다.
 
-기준 ZIP의 SHA-256:
+저장소에는 [H750 v5 프로젝트](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/README.md)와 [배선표](../../src/firmware/mcu/FMCW_H750_GeckoMEMS/WIRING_KO.md)를 함께 둔다. 펌웨어와 Python 시험 도구는 이 프로젝트의 `Core/`와 `tools/`에서 확인할 수 있다. 원본 ZIP 없이 빌드할 수 있다.
+
+원본 ZIP의 SHA-256
 
 ```text
 5734ab62ae8c1a49e194bb70873db2e3789cf34d2b0a357d1f130a0c74c9a3e1

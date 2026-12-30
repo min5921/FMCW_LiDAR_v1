@@ -30,8 +30,10 @@ Windows와 Jetson이 같은 계측·처리 코드를 사용합니다. `apps/`의
 | CPU FFTW / GPU CUDA 구현 | [processing/cpu/](processing/cpu/), [processing/cuda/](processing/cuda/) |
 | RAW·점군 저장, 처리 이력 | [storage/](storage/) |
 | UDP 전송 | [network/](network/) |
-| STM32 MCU에서 동작하는 펌웨어 | [firmware/mcu/FMCW_LiDAR_MCU/](firmware/mcu/FMCW_LiDAR_MCU/) |
-| Gecko-Four X축 + MEMS Y축용 STM32G474CEU6 새 펌웨어 | [firmware/mcu/FMCW_G474_GeckoMEMS/](firmware/mcu/FMCW_G474_GeckoMEMS/) |
+| H750 v5 통합 펌웨어와 Python 시험 도구 | [firmware/mcu/FMCW_H750_GeckoMEMS/](firmware/mcu/FMCW_H750_GeckoMEMS/README.md) |
+| 기존 H750 파형 재생 펌웨어 | [firmware/mcu/FMCW_LiDAR_MCU/](firmware/mcu/FMCW_LiDAR_MCU/) |
+| Gecko X축 + MEMS Y축용 F411 펌웨어 | [firmware/mcu/FMCW_F411_GeckoMEMS/](firmware/mcu/FMCW_F411_GeckoMEMS/README.md) |
+| Gecko X축 + MEMS Y축용 G474 펌웨어 | [firmware/mcu/FMCW_G474_GeckoMEMS/](firmware/mcu/FMCW_G474_GeckoMEMS/) |
 
 ## 폴더 구조
 

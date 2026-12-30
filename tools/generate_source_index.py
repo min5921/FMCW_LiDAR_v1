@@ -53,8 +53,8 @@ HOST_ROLES = {
     'drivers/alazar/alazar_sample_conversion': 'Alazar left-aligned ADC 샘플을 signed 16-bit 표현으로 변환',
     'drivers/serial/serial_transport': 'Windows COM/Linux tty 열기·읽기·쓰기·종료와 포트 조회',
     'drivers/mcu/mcu_protocol': '파형 구성·XYM 파일 읽기, MCU 명령 생성과 ACK/오류 응답 해석',
-    'drivers/mcu/mcu_serial_controller': 'MCU 시리얼 연결, 파형 업로드·시작·정지 명령과 응답·진행 상태 처리',
-    'drivers/mcu/polygon_mcu_protocol': 'Gecko G474/F411 STATUS 응답을 해석하고 스캔 프로파일·상태·지연값을 검증',
+    'drivers/mcu/mcu_serial_controller': 'H750 v5 WAVEFORM과 구형 H750 연결, 파형 업로드·재생·정지와 오류 감시',
+    'drivers/mcu/polygon_mcu_protocol': 'H750 v5·G474·F411의 STATUS 응답을 해석하고 모드·스캔 프로파일·상태·지연값을 검증',
     'drivers/mcu/polygon_mcu_serial_controller': 'Polygon MCU의 UART 연결·SOS 지연 설정·START/STOP·상태 조회·오류 해제. MEMS 파형 업로드와 분리',
     'drivers/edfa/edfa_protocol': 'EDFA 명령 packet 생성과 상태·출력·모드·활성화 응답 해석',
     'drivers/edfa/edfa_serial_controller': 'EDFA 시리얼 연결과 명령 왕복, 출력 설정·상태 관리',
@@ -168,7 +168,7 @@ GECKO_SUPPORT_ROLES = {
     'tests/support/usart.h': '호스트 UART 테스트용 USART 선언',
 }
 
-# The two Gecko boards share application logic, but their peripherals, startup
+# G474 and F411 share application logic, but their peripherals, startup
 # code and board tests are described separately so pin/timer differences remain visible.
 F411_CORE_ROLES = {
     **{name: GECKO_CORE_ROLES[name] for name in (
@@ -212,6 +212,67 @@ F411_SUPPORT_ROLES = {
     'tests/slow_mems_sequence_test.c': '100 ms/슬롯·80 ms 램프의 F411 slow 프로파일 레지스터 검사',
     'tests/preload_sequence_test.c': 'F411 DAC 사전 기록·SOS 동시 갱신·STOP 복귀와 오류 전송 검사',
     'tests/range_sequence_test.c': '실제 F411 사전 기록·SOS·복귀 경로에서 Y 범위 변경 시점과 DAC 출력 검사',
+    'diagnostics/vref_compare/CMakeLists.txt': 'F411 QUIET·REPEAT 진단용 호스트 테스트 빌드 설정',
+    'diagnostics/vref_compare/README_ko.md': '중앙 고정 상태에서 SPI 반복 전송 여부에 따른 Vref 변화를 비교하는 방법',
+    'diagnostics/vref_compare/prepare.py': '원본을 보존하고 QUIET·REPEAT 소스 복사본과 변경 명세 생성',
+    'diagnostics/vref_compare/build.py': '준비한 두 진단용 소스를 검증하고 ELF·BIN·HEX 빌드',
+    'diagnostics/vref_compare/check.py': 'Cortex-M4 모델에서 고정 바이어스, SPI 전송 횟수와 출력 활성화 순서 검증',
+    'diagnostics/vref_compare/vref_app_test.c': 'UART 진단 식별자, Y 범위 제한, 시작·정지·오류 복구 검사',
+    'diagnostics/vref_compare/vref_sequence_test.c': 'Cortex-M4 모델에서 실행하는 Gecko 및 MEMS 단독 진단 시나리오',
+}
+
+H750_V5_CORE_ROLES = {
+    **MCU_ROLES,
+    'board_h750': 'Gecko 전원·속도 감시, SOS 동기 DAC 갱신과 MEMS 복귀 제어',
+    'board_profile': '24개 Y 위치, 25개 슬롯, YAMP 적용 시점과 차동 DAC 코드 계산',
+    'firmware_app': 'WAVEFORM·GECKO 모드 선택, 명령·상태 응답과 정지 요청 처리',
+    'realtime': 'Debug 빌드에서도 파형 재생 인터럽트와 SPI 경로에 최적화를 적용하는 매크로',
+    'scan_commands': 'GECKO 모드의 DELAY·YAMP 명령 해석과 입력 범위 검증',
+    'scan_controller': GECKO_CORE_ROLES['scan_controller'],
+    'trigger_pa9': 'TIM4와 DMA를 사용해 SOS 기준 지연 후 PA9에 B-trigger 출력',
+    'uart_cmd': 'UART4 수신 버퍼, 파형 데이터 해석, STOP 우선 처리와 응답 전송',
+}
+H750_V5_SUPPORT_ROLES = {
+    **{name: GECKO_SUPPORT_ROLES[name] for name in (
+        '.cproject', '.project', '.mxproject', '.settings/org.eclipse.core.resources.prefs',
+        '.settings/stm32cubeide.project.prefs', 'tools/requirements.txt',
+        'tests/mems_only_tests.c', 'tests/scan_controller_tests.c')},
+    '.settings/com.st.stm32cube.ide.mcu.sfrview.prefs': 'CubeIDE 레지스터 표시 설정',
+    'FMCW_H750_GeckoMEMS.ioc': 'H750 v5 CubeMX 핀·클록·타이머·DMA 설정',
+    'STM32H750VBTX_FLASH.ld': 'H750 Flash 실행용 코드·데이터·메모리 배치',
+    'STM32H750VBTX_RAM.ld': 'H750 RAM 실행용 코드·데이터·메모리 배치',
+    'CMakeLists.txt': 'H750 스캔·모드·UART 호스트 테스트 빌드 설정',
+    'README.md': 'H750 v5 CubeIDE 프로젝트, 모드 선택과 빌드 안내',
+    'WIRING_KO.md': 'H750 v5 UART·MEMS·Gecko·SOS와 공용 PA9 트리거 배선표',
+    'build.ps1': 'H750 v5 펌웨어의 Arm 빌드와 ELF·BIN·HEX 생성',
+    'tools/h750_control.py': 'X/Y/M 파형을 DAC 명령으로 변환하고 업로드·재생·정지를 제어',
+    'tools/h750_gecko_test.py': 'GECKO 모드의 Polygon·MEMS 단독 운전, 지연·Y 범위 조절용 GUI와 CLI',
+    'tools/h750_gecko_uart.py': 'GECKO 명령 송수신, 상태·응답 해석과 모의 UART',
+    'tools/h750_gui.py': 'WAVEFORM 또는 GECKO 제어창을 선택해 실행',
+    'tools/mems_xym_100ksps.txt': 'WAVEFORM 업로드용 100 kS/s X/Y 위치와 M 마커 데이터',
+    'tools/run_gecko_gui.cmd': 'H750 GECKO 제어창 실행',
+    'tools/run_h750_gui.cmd': 'H750 모드 선택창 실행',
+    'tools/run_waveform_gui.cmd': 'H750 WAVEFORM 제어창 실행',
+    'tests/board_gpio_arm_test.c': 'H750 GPIO·타이머·DMA 모델에서 수행할 스캔 시나리오',
+    'tests/check_board_gpio_arm.py': 'Arm 모델에서 H750 보드 초기화·출력·트리거 순서 검증',
+    'tests/check_frame_player_arm.py': 'Arm 모델에서 100 kS/s 파형 재생과 오류·정지 처리 검사',
+    'tests/firmware_protocol_tests.c': '모드 전환, 펌웨어 명령 처리와 응답 검증',
+    'tests/frame_player_arm_test.c': 'Arm 모델에서 수행할 파형 재생·정지 시나리오',
+    'tests/support/h750_test_hal.h': '호스트 테스트용 H750 HAL 선언',
+    'tests/test_h750_configuration.py': 'CubeMX 핀·타이머·SPI·DMA 설정과 생성 코드 대조',
+    'tests/test_h750_gecko_gui.py': 'GECKO 제어창의 버튼, 상태 표시와 종료 처리 검사',
+    'tests/test_h750_gecko_uart.py': 'UART 포트 탐색, 명령·응답과 Y 범위 해석 검사',
+    'tests/test_h750_mode_launcher.py': '모드별 제어창 실행·종료, 중복 실행 방지와 재생 오류 검사',
+    'tests/test_h750_modes.py': '두 모드의 전환 응답, 정지 수량과 구형 펌웨어 호환성 검사',
+    'tests/test_h750_waveform.py': '차동 DAC 변환과 파형 업로드·재생·재부팅·오류 처리 검사',
+    'tests/uart_ring_tests.c': 'UART 수신 링 버퍼와 STOP·오류 처리 검사',
+}
+
+MCU_PROJECTS = {
+    'FMCW_LiDAR_MCU': ('STM32H750', MCU_ROLES, None),
+    'FMCW_G474_GeckoMEMS': ('STM32G474', GECKO_CORE_ROLES, GECKO_SUPPORT_ROLES),
+    'FMCW_F411_GeckoMEMS': ('STM32F411', F411_CORE_ROLES, F411_SUPPORT_ROLES),
+    'FMCW_H750_GeckoMEMS': ('STM32H750', H750_V5_CORE_ROLES, H750_V5_SUPPORT_ROLES),
 }
 
 MCU_DOCUMENT_ROLES = {
@@ -244,15 +305,11 @@ def describe(relative: str) -> tuple[str, str]:
         key = str(Path(short).with_suffix('')).replace('\\', '/')
         return 'PC/Jetson 제품 코드', HOST_ROLES[key] + ' · ' + file_kind(path)
 
-    f411 = short.startswith('firmware/mcu/FMCW_F411_GeckoMEMS/')
-    gecko = f411 or short.startswith('firmware/mcu/FMCW_G474_GeckoMEMS/')
-    firmware = 'FMCW_F411_GeckoMEMS' if f411 else ('FMCW_G474_GeckoMEMS' if gecko else 'FMCW_LiDAR_MCU')
-    fw = short.removeprefix(f'firmware/mcu/{firmware}/')
+    firmware, fw = short.removeprefix('firmware/mcu/').split('/', 1)
+    model, roles, support = MCU_PROJECTS[firmware]
     if fw.startswith(('Core/Inc/', 'Core/Src/')):
-        roles = F411_CORE_ROLES if f411 else (GECKO_CORE_ROLES if gecko else MCU_ROLES)
         return 'MCU 프로젝트 코드', roles[path.stem] + ' · ' + file_kind(path)
     if fw.startswith('Core/Startup/'):
-        model = 'STM32F411' if f411 else ('STM32G474' if gecko else 'STM32H750')
         return 'MCU 시작 코드', f'리셋 후 실행 시작과 {model} interrupt vector 정의'
     if fw.startswith('Drivers/'):
         if path.name.startswith('LICENSE.'):
@@ -309,8 +366,8 @@ def describe(relative: str) -> tuple[str, str]:
             return 'ARM/ST 제공 CMSIS', role + ' · 헤더'
         raise KeyError(relative)
 
-    if gecko:
-        return 'Gecko MCU 설정/테스트', (F411_SUPPORT_ROLES if f411 else GECKO_SUPPORT_ROLES)[fw]
+    if support is not None:
+        return 'Gecko MCU 설정/테스트', support[fw]
     metadata = {
         'README.md': 'MCU 프로젝트 여는 법, 타이머·파형 protocol·동작 설명',
         'FMCW_LiDAR_MCU.ioc': 'CubeMX pin·clock·주변장치 설정과 코드 생성 입력',
